@@ -4,7 +4,7 @@
 
 ## 1. 前置条件
 
-1. 已完成 native 层编译，且运行目录可找到 `PclDll.dll` 与 `PointCloudDll.dll`。
+1. 已完成 native 层编译，且运行目录可找到 `PclCSharp.Native.Algorithms.dll` 与 `PclCSharp.Native.PointCloud.dll`。
 2. C# 项目已引用 wrapper 文件 `OctreeSearch.cs` 与 `PointCloudXYZ.cs`。
 3. 点云对象类型为 `PointCloudSharp.PointCloudXYZ`。
 
@@ -34,7 +34,7 @@ public static class OctreeUsageDemo
     public static void Run()
     {
         // 1) 载入点云
-        var cloud = new PointCloudXYZ(@"source/plyFiles/your_cloud.ply");
+        var cloud = new PointCloudXYZ(@"samples/data/ply/cat-2.ply");
         if (cloud.Size == 0)
         {
             Console.WriteLine("点云为空");
@@ -100,11 +100,10 @@ public static class OctreeUsageDemo
    - 优先调整 `resolution`，过大或过小都可能影响查询效果。
 
 3. 运行时报 DLL 加载失败
-   - 检查 `PclDll.dll`、`PointCloudDll.dll` 及其依赖是否位于可搜索路径。
+   - 检查 `PclCSharp.Native.Algorithms.dll`、`PclCSharp.Native.PointCloud.dll` 及其依赖是否位于可搜索路径。
 
 ## 6. 相关源码位置
 
-- C# wrapper: `src/PclSharpWrapper/PclCSharp/OctreeSearch.cs`
-- Native 导出: `src/PclSharpWrapper/PclSharpWrapper/octree.h`
-- Native 实现: `src/PclSharpWrapper/PclSharpWrapper/octree.cpp`
-- Demo 参考: `demo/PclCSharpDemo/WpfHelixDemo/OctreeSearchCase.cs`
+- C# 接口在 `src/managed/PclCSharp.Algorithms/OctreeSearch.cs`。
+- 原生接口和实现在 `src/native/algorithms/octree.h` 和 `octree.cpp`。
+- 示例在 `samples/WpfHelixDemo/OctreeSearchCase.cs`。

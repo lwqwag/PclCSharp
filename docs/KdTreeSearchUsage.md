@@ -4,7 +4,7 @@
 
 ## 1. 前置条件
 
-1. 已完成 native 层编译，且运行目录可找到 `PclDll.dll` 与 `PointCloudDll.dll`。
+1. 已完成 native 层编译，且运行目录可找到 `PclCSharp.Native.Algorithms.dll` 与 `PclCSharp.Native.PointCloud.dll`。
 2. C# 项目已引用 wrapper 文件 `KdTreeSearch.cs` 与 `PointCloudXYZ.cs`。
 3. 点云对象类型为 `PointCloudSharp.PointCloudXYZ`。
 
@@ -34,7 +34,7 @@ public static class KdTreeUsageDemo
     public static void Run()
     {
         // 1) 载入点云
-        var cloud = new PointCloudXYZ(@"source/plyFiles/your_cloud.ply");
+        var cloud = new PointCloudXYZ(@"samples/data/ply/cat-2.ply");
         if (cloud.Size == 0)
         {
             Console.WriteLine("点云为空");
@@ -91,7 +91,7 @@ public static class KdTreeUsageDemo
    - 检查 `radius` 是否过小，或点云是否为空。
 
 2. 运行时报 DLL 加载失败
-   - 检查 `PclDll.dll`、`PointCloudDll.dll` 及其依赖是否位于可搜索路径。
+   - 检查 `PclCSharp.Native.Algorithms.dll`、`PclCSharp.Native.PointCloud.dll` 及其依赖是否位于可搜索路径。
 
 3. 数组长度与命中数量
    - wrapper 内部会根据实际命中数裁剪输出数组长度。
@@ -99,7 +99,6 @@ public static class KdTreeUsageDemo
 
 ## 6. 相关源码位置
 
-- C# wrapper: `src/PclSharpWrapper/PclCSharp/KdTreeSearch.cs`
-- Native 导出: `src/PclSharpWrapper/PclSharpWrapper/kdtree.h`
-- Native 实现: `src/PclSharpWrapper/PclSharpWrapper/kdtree.cpp`
-- Demo 参考: `demo/PclCSharpDemo/WpfHelixDemo/KdTreeSearchCase.cs`
+- C# 接口在 `src/managed/PclCSharp.Algorithms/KdTreeSearch.cs`。
+- 原生接口和实现在 `src/native/algorithms/kdtree.h` 和 `kdtree.cpp`。
+- 示例在 `samples/WpfHelixDemo/KdTreeSearchCase.cs`。
