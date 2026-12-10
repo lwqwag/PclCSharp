@@ -9,7 +9,7 @@
       2. Resolve (or clone/bootstrap) vcpkg.
       3. Install required dependencies with vcpkg (pcl and vtk).
       4. Configure and build the C++ DLLs with CMake + Ninja + vcpkg toolchain.
-      5. Build the .NET solution with MSBuild.
+      5. Build the SDK-style .NET wrapper libraries with dotnet.
       6. Collect runtime DLLs into depend\x64.
 
 .PARAMETER VcpkgRoot
@@ -29,7 +29,7 @@
     Skip the CMake configure + build step (C++ DLLs).
 
 .PARAMETER SkipDotNet
-    Skip the MSBuild step (.NET solution).
+    Skip building the .NET wrapper libraries.
 
 .PARAMETER SkipCollect
     Skip collecting runtime DLLs into depend\x64.
@@ -286,35 +286,22 @@ if (-not $SkipCpp) {
 }
 
 # ---------------------------------------------------------------------------
-# Step 5 – Build .NET solution with MSBuild
+# Step 5 – Build SDK-style .NET wrapper libraries
 # ---------------------------------------------------------------------------
 if (-not $SkipDotNet) {
-    Write-Step "Building .NET solution with MSBuild"
+    Write-Step "Building .NET wrapper libraries"
 
-    # Locate MSBuild
-    $msbuild = $null
-    $vswherePath2 = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-    if (Test-Path $vswherePath2) {
-        $msbuildPath = & $vswherePath2 -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe 2>$null |
-                        Select-Object -First 1
-        if ($msbuildPath -and (Test-Path $msbuildPath)) { $msbuild = $msbuildPath }
-    }
-    if (-not $msbuild) {
-        $msbuild = Get-Command "msbuild.exe" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
-    }
-    if (-not $msbuild) {
-        Write-Error "MSBuild not found. Open a Visual Studio Developer PowerShell or install Build Tools."
+    $dotnet = Get-Command "dotnet.exe" -ErrorAction SilentlyContinue
+    if (-not $dotnet) {
+        Write-Error "dotnet not found. Install the .NET 8 SDK or newer."
         exit 1
     }
-    Write-Host "  MSBuild: $msbuild"
 
-    $sln = Join-Path $RepoRoot "src\PclSharpWrapper\PclSharpWrapper.sln"
-    & $msbuild $sln /p:Configuration=$Config /p:Platform=x64 /m /v:minimal
-    if ($LASTEXITCODE -ne 0) { Write-Error "MSBuild failed."; exit 1 }
-
-    Write-Host "  .NET solution built successfully."
+    $project = Join-Path $RepoRoot "src\managed\PclCSharp.Algorithms\PclCSharp.csproj"
+    & $dotnet.Source build $project --configuration $Config -p:Platform=x64 --verbosity minimal
+    if ($LASTEXITCODE -ne 0) { Write-Error "The .NET wrapper build failed."; exit 1 }
 } else {
-    Write-Host "  [SkipDotNet] Skipping MSBuild step."
+    Write-Host "  [SkipDotNet] Skipping .NET wrapper build."
 }
 
 # ---------------------------------------------------------------------------
@@ -348,7 +335,10 @@ if (-not $SkipCollect) {
     if (Test-Path $binDir) {
         $binCopied = 0
         Get-ChildItem $binDir -Filter "*.dll" |
-            Where-Object { $_.Name -notmatch "^(PclDll|PointCloudDll)\.dll$" } |
+            Where-Object {
+                $_.Name -notlike "PclCSharp.*.dll" -and
+                $_.Name -notin @("PclCSharp.dll", "PointCloudSharpDll.dll", "PclDll.dll", "PointCloudDll.dll")
+            } |
             ForEach-Object {
                 Copy-Item $_.FullName -Destination $destDir -Force
                 $binCopied++

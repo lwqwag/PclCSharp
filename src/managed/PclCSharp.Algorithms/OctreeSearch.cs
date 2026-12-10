@@ -5,7 +5,7 @@ namespace PclCSharp
 {
     public static class OctreeSearch
     {
-        [DllImport("PclDll.dll", CallingConvention = CallingConvention.StdCall, EntryPoint = "octreeNearestKSearch", CharSet = CharSet.Auto)]
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, EntryPoint = "octreeNearestKSearch", CharSet = CharSet.Auto)]
         private static extern int nearestKSearchNative(
             IntPtr in_pc,
             double resolution,
@@ -16,7 +16,7 @@ namespace PclCSharp
             [Out] int[] outIndices,
             [Out] float[] outSqrDistances);
 
-        [DllImport("PclDll.dll", CallingConvention = CallingConvention.StdCall, EntryPoint = "octreeRadiusSearch", CharSet = CharSet.Auto)]
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, EntryPoint = "octreeRadiusSearch", CharSet = CharSet.Auto)]
         private static extern int radiusSearchNative(
             IntPtr in_pc,
             double resolution,

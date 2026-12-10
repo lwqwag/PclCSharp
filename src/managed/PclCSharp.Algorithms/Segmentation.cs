@@ -4,11 +4,40 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
+using PointCloudSharp;
 
 namespace PclCSharp
 {
     public class Segmentation
     {
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+        private static extern int cloudExtractGroundIndices(IntPtr input, float cellSize, int maxWindowSize,
+            float slope, float initialDistance, float maxDistance, [Out] int[] indices, int indexCapacity);
+
+        /// <summary>Returns the ground point indices using PCL's progressive morphological filter.</summary>
+        public static int[] ExtractGroundIndices(PointCloudXYZ cloud, float cellSize = 1, int maxWindowSize = 33,
+            float slope = 0.7f, float initialDistance = 0.15f, float maxDistance = 2.5f)
+        {
+            CloudAlgorithmInterop.Positive(cellSize, nameof(cellSize));
+            CloudAlgorithmInterop.Positive(initialDistance, nameof(initialDistance));
+            CloudAlgorithmInterop.Positive(maxDistance, nameof(maxDistance));
+            if (!(slope >= 0) || float.IsInfinity(slope))
+                throw new ArgumentOutOfRangeException(nameof(slope));
+            if (maxWindowSize <= 0)
+                throw new ArgumentOutOfRangeException(nameof(maxWindowSize));
+            if (maxDistance < initialDistance)
+                throw new ArgumentOutOfRangeException(nameof(maxDistance), "The maximum distance must be at least the initial distance.");
+
+            var input = CloudAlgorithmInterop.GetPointer(cloud, nameof(cloud));
+            var indices = new int[cloud.Size];
+            int count = cloudExtractGroundIndices(input, cellSize, maxWindowSize, slope, initialDistance,
+                maxDistance, indices, indices.Length);
+            GC.KeepAlive(cloud);
+            CloudAlgorithmInterop.CheckStatus(count, nameof(ExtractGroundIndices));
+            Array.Resize(ref indices, count);
+            return indices;
+        }
+
         /// @brief 封装后的区域生长，可去除无关部分的点云，直接返回点数最多的聚类
         /// @param in_pc 输入的点云对象指针，使用PointCloudXYZ类的PointCloudXYZPointer属性
         /// @param neighbor_num 指定一个点的邻居数目
@@ -19,7 +48,7 @@ namespace PclCSharp
         /// @param out_pc 结果点云对象指针，使用PointCloudSharp类的PointCloudPointer属性
         /// @note 在DD马达端面跳动测量中，neighbor_num建议取50，smooth_thresh和curva_thresh建议取1
         /// MinClusterSize建议取100，MaxClusterSize建议取5000000
-        [DllImport("PclDll.dll", CallingConvention = CallingConvention.StdCall, EntryPoint = "modifiedGrowRegion", CharSet = CharSet.Auto)]
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, EntryPoint = "modifiedGrowRegion", CharSet = CharSet.Auto)]
         public static extern void modifiedGrowRegion(IntPtr in_pc, int neighbor_num, float smooth_thresh, float curva_thresh,
                                              int MinClusterSize, int MaxClusterSize, IntPtr out_pc);
 
@@ -33,7 +62,7 @@ namespace PclCSharp
         /// @param out_pc 点云簇向量指针，存储了各个点云簇的索引。使用PointIndices类的PointIndicesPointer属性
         /// @note 获得了out_pc指针之后，里面只是存储了点云簇的索引，并不是真实的点云，所以还需要使用Util类中的
         /// copyPcBaseOnIndice函数将对应的点云簇复制出来
-        [DllImport("PclDll.dll", CallingConvention = CallingConvention.StdCall, EntryPoint = "oriGrowRegion", CharSet = CharSet.Auto)]
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, EntryPoint = "oriGrowRegion", CharSet = CharSet.Auto)]
         public static extern void oriGrowRegion(IntPtr in_pc, int neighbor_num, float smooth_thresh, float curva_thresh,
                                                 int MinClusterSize, int MaxClusterSize, IntPtr out_Indices);
 
@@ -46,7 +75,7 @@ namespace PclCSharp
         /// @note 获得了out_pc指针之后，里面只是存储了点云簇的索引，并不是真实的点云，所以还需要使用Util类中的
         /// copyPcBaseOnIndice函数将对应的点云簇复制出来。
         /// @attention 该算法时间复杂度有点高
-        [DllImport("PclDll.dll", CallingConvention = CallingConvention.StdCall, EntryPoint = "euclideanCluster", CharSet = CharSet.Auto)]
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, EntryPoint = "euclideanCluster", CharSet = CharSet.Auto)]
         public static extern void euclideanCluster(IntPtr in_pc, double distance_thresh, int MinClusterSize,
                                                    int MaxClusterSize, IntPtr out_Indices);
     }

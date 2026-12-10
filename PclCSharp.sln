@@ -1,0 +1,24 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7559}") = "PclCSharp.Algorithms", "src\managed\PclCSharp.Algorithms\PclCSharp.csproj", "{BA7B488C-547E-41A9-A256-4B1778F0E9C3}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7559}") = "PclCSharp.PointCloud", "src\managed\PclCSharp.PointCloud\PclCSharp.PointCloud.csproj", "{FC387307-696B-41C2-922D-EF6775086657}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|x64 = Debug|x64
+		Release|x64 = Release|x64
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{BA7B488C-547E-41A9-A256-4B1778F0E9C3}.Debug|x64.ActiveCfg = Debug|x64
+		{BA7B488C-547E-41A9-A256-4B1778F0E9C3}.Debug|x64.Build.0 = Debug|x64
+		{BA7B488C-547E-41A9-A256-4B1778F0E9C3}.Release|x64.ActiveCfg = Release|x64
+		{BA7B488C-547E-41A9-A256-4B1778F0E9C3}.Release|x64.Build.0 = Release|x64
+		{FC387307-696B-41C2-922D-EF6775086657}.Debug|x64.ActiveCfg = Debug|x64
+		{FC387307-696B-41C2-922D-EF6775086657}.Debug|x64.Build.0 = Debug|x64
+		{FC387307-696B-41C2-922D-EF6775086657}.Release|x64.ActiveCfg = Release|x64
+		{FC387307-696B-41C2-922D-EF6775086657}.Release|x64.Build.0 = Release|x64
+	EndGlobalSection
+EndGlobal

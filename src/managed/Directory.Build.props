@@ -1,0 +1,16 @@
+<Project>
+  <PropertyGroup>
+    <TargetFrameworks>net48;net8.0</TargetFrameworks>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <Company>HP Inc.</Company>
+    <Product>PclCSharp</Product>
+    <Copyright>Copyright © HP Inc. 2022</Copyright>
+  </PropertyGroup>
+
+  <!-- The release scripts package the .NET Framework DLLs from the repository's bin directory. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' And '$(TargetFramework)' == 'net48'">
+    <OutputPath>$(MSBuildThisFileDirectory)..\..\bin\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+</Project>

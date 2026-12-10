@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>PclCSharp.Algorithms</AssemblyName>
+    <RootNamespace>PclCSharp</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PclCSharp.PointCloud\PclCSharp.PointCloud.csproj" />
+  </ItemGroup>
+</Project>
