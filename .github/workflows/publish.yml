@@ -154,6 +154,7 @@ jobs:
       shell: pwsh
       run: |
         Write-Host "vcpkg root: $env:VCPKG_ROOT"
+        & ./tools/ci/prepare-gl2ps-download.ps1 -VcpkgRoot $env:VCPKG_ROOT
         & "$env:VCPKG_ROOT\vcpkg.exe" install "pcl[vtk]:x64-windows" `
             --no-print-usage `
             --clean-buildtrees-after-build `
@@ -178,34 +179,29 @@ jobs:
     # -----------------------------------------------------------------------
     # Build .NET wrapper libraries
     # -----------------------------------------------------------------------
-    - name: Setup MSBuild
-      uses: microsoft/setup-msbuild@v2
-
-    - name: Build .NET solution
-      shell: pwsh
-      run: |
-        msbuild "src\PclSharpWrapper\PclSharpWrapper.sln" `
-          /p:Configuration=Release `
-          /p:Platform=x64 `
-          /m `
-          /v:minimal
-
-    # -----------------------------------------------------------------------
-    # Build WpfHelixDemo (self-contained, win-x64)
-    # -----------------------------------------------------------------------
     - name: Setup .NET SDK
       uses: actions/setup-dotnet@v4
       with:
         dotnet-version: '8.0.x'
 
+    - name: Build .NET wrapper libraries
+      shell: pwsh
+      run: |
+        dotnet build "src/managed/PclCSharp.Algorithms/PclCSharp.csproj" `
+          --configuration Release -p:Platform=x64 --verbosity minimal
+
+    # -----------------------------------------------------------------------
+    # Build WpfHelixDemo (self-contained, win-x64)
+    # -----------------------------------------------------------------------
     - name: Publish WpfHelixDemo (self-contained)
       shell: pwsh
       run: |
-        dotnet publish "demo\PclCSharpDemo\WpfHelixDemo\WpfHelixDemo.csproj" `
+        dotnet publish "samples/WpfHelixDemo/WpfHelixDemo.csproj" `
           -c Release `
+          -p:Platform=x64 `
           -r win-x64 `
           --self-contained true `
-          -o "demo\PclCSharpDemo\WpfHelixDemo\publish"
+          -o "samples/WpfHelixDemo/publish"
 
     # -----------------------------------------------------------------------
     # Collect PCL/VTK/Boost runtime DLLs into depend/x64
@@ -241,7 +237,10 @@ jobs:
         Write-Host "Copying vcpkg applocal dependencies from bin/..."
         if (Test-Path "bin") {
           Get-ChildItem "bin" -Filter "*.dll" |
-            Where-Object { $_.Name -notmatch "^(PclDll|PointCloudDll)\.dll$" } |
+            Where-Object {
+              $_.Name -notlike "PclCSharp.*.dll" -and
+              $_.Name -notin @("PclCSharp.dll", "PointCloudSharpDll.dll", "PclDll.dll", "PointCloudDll.dll")
+            } |
             Copy-Item -Destination $destDir -Force
         }
 

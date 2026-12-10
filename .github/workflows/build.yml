@@ -131,6 +131,7 @@ jobs:
       shell: pwsh
       run: |
         Write-Host "vcpkg root: $env:VCPKG_ROOT"
+        & ./tools/ci/prepare-gl2ps-download.ps1 -VcpkgRoot $env:VCPKG_ROOT
 
         # Install PCL and all its dependencies (Eigen3, Boost, FLANN, qhull, VTK…).
         # On a cold runner this compiles everything from source; subsequent runs
@@ -154,6 +155,10 @@ jobs:
         cmake --build build --config Release --parallel
       shell: pwsh
 
+    - name: Run C++ unit tests
+      run: ctest --test-dir build -C Release --output-on-failure --no-tests=error -L native
+      shell: pwsh
+
     - name: Upload CMake build log on failure
       if: failure()
       uses: actions/upload-artifact@v4
@@ -161,17 +166,15 @@ jobs:
         name: cmake-build-log
         path: build/
 
-    - name: Setup MSBuild
-      uses: microsoft/setup-msbuild@v2
+    - name: Setup .NET SDK
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '8.0.x'
 
-    - name: Build .NET solution
+    - name: Build .NET solution and WPF sample
       run: |
-        msbuild "src\PclSharpWrapper\PclSharpWrapper.sln" `
-          /p:Configuration=Release `
-          /p:Platform=x64 `
-          /m `
-          /v:minimal `
-          /bl:msbuild.binlog
+        dotnet build PclCSharp.sln --configuration Release `
+          -p:Platform=x64 --verbosity minimal -bl:msbuild.binlog
       shell: pwsh
 
     - name: Upload MSBuild log on failure
@@ -211,7 +214,10 @@ jobs:
         Write-Host "Copying vcpkg applocal dependencies from bin/..."
         if (Test-Path "bin") {
           Get-ChildItem "bin" -Filter "*.dll" |
-            Where-Object { $_.Name -notmatch "^(PclDll|PointCloudDll)\.dll$" } |
+            Where-Object {
+              $_.Name -notlike "PclCSharp.*.dll" -and
+              $_.Name -notin @("PclCSharp.dll", "PointCloudSharpDll.dll", "PclDll.dll", "PointCloudDll.dll")
+            } |
             Copy-Item -Destination $destDir -Force
         }
 

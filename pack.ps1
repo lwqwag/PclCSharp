@@ -6,7 +6,7 @@
     Produces three zip archives that correspond to the three publish components:
 
       runtime-<Version>-win-x64.zip  – native C++ DLLs + PCL/VTK/Boost runtime DLLs
-      lib-<Version>.zip              – .NET managed wrapper DLLs (PclCSharp, PointCloudSharpDll)
+      lib-<Version>.zip              – .NET algorithm and point cloud wrapper DLLs
       demo-<Version>-win-x64.zip    – WpfHelixDemo self-contained publish + runtime DLLs
 
     The script is idempotent: it can be run multiple times and will overwrite
@@ -79,7 +79,22 @@ Write-Host "OutDir   : $OutDir"
 
 $binDir      = Join-Path $RepoRoot "bin"
 $dependDir   = Join-Path $RepoRoot "depend\x64"
-$demoPublish = Join-Path $RepoRoot "demo\PclCSharpDemo\WpfHelixDemo\publish"
+$demoPublish = Join-Path $RepoRoot "samples\WpfHelixDemo\publish"
+
+$nativeDllNames = @("PclCSharp.Native.Algorithms.dll", "PclCSharp.Native.PointCloud.dll")
+$managedDllNames = @("PclCSharp.Algorithms.dll", "PclCSharp.PointCloud.dll")
+$managedPdbNames = $managedDllNames | ForEach-Object { [IO.Path]::ChangeExtension($_, ".pdb") }
+$legacyDllNames = @(
+    "PclCSharp.dll", "PointCloudSharpDll.dll", "PclDll.dll", "PointCloudDll.dll"
+)
+$wrapperDllNames = $nativeDllNames + $managedDllNames + $legacyDllNames
+$demoExcludedDllNames = $nativeDllNames + $legacyDllNames
+$nativeDlls = @(if (Test-Path $binDir) {
+    Get-ChildItem $binDir -Filter "*.dll" -File | Where-Object { $_.Name -in $nativeDllNames }
+})
+$runtimeDependencies = @(if (Test-Path $dependDir) {
+    Get-ChildItem $dependDir -Filter "*.dll" -File | Where-Object { $_.Name -notin $wrapperDllNames }
+})
 
 # ===========================================================================
 # 1. runtime-<version>-win-x64.zip
@@ -91,18 +106,8 @@ $runtimeStage = Join-Path $env:TEMP "pclcsharp-runtime-$Version"
 if (Test-Path $runtimeStage) { Remove-Item $runtimeStage -Recurse -Force }
 New-Item -ItemType Directory -Path $runtimeStage | Out-Null
 
-# Native C++ DLLs produced by CMake (PclDll.dll, PointCloudDll.dll)
-if (Test-Path $binDir) {
-    Get-ChildItem $binDir -Filter "*.dll" |
-        Where-Object { $_.Name -match "^(PclDll|PointCloudDll)" } |
-        Copy-Item -Destination $runtimeStage -Force
-}
-
-# PCL / VTK / Boost / FLANN etc. runtime DLLs collected into depend\x64
-if (Test-Path $dependDir) {
-    Get-ChildItem $dependDir -Filter "*.dll" |
-        Copy-Item -Destination $runtimeStage -Force
-}
+$nativeDlls | Copy-Item -Destination $runtimeStage -Force
+$runtimeDependencies | Copy-Item -Destination $runtimeStage -Force
 
 Write-Host "  Files in runtime package: $((Get-ChildItem $runtimeStage).Count)"
 $runtimeZip = Join-Path $OutDir "runtime-$Version-win-x64.zip"
@@ -111,7 +116,7 @@ Remove-Item $runtimeStage -Recurse -Force
 
 # ===========================================================================
 # 2. lib-<version>.zip
-#    Contents: managed .NET wrapper DLLs (PclCSharp.dll, PointCloudSharpDll.dll)
+#    Contents: managed algorithm and point cloud DLLs with optional PDBs
 # ===========================================================================
 Write-Step "Packaging lib"
 
@@ -120,14 +125,8 @@ if (Test-Path $libStage) { Remove-Item $libStage -Recurse -Force }
 New-Item -ItemType Directory -Path $libStage | Out-Null
 
 if (Test-Path $binDir) {
-    # Managed DLLs
-    Get-ChildItem $binDir -Filter "*.dll" |
-        Where-Object { $_.Name -match "^(PclCSharp|PointCloudSharpDll)" } |
-        Copy-Item -Destination $libStage -Force
-
-    # PDB files (optional – present in Release builds)
-    Get-ChildItem $binDir -Filter "*.pdb" |
-        Where-Object { $_.Name -match "^(PclCSharp|PointCloudSharpDll)" } |
+    Get-ChildItem $binDir -File |
+        Where-Object { $_.Name -in $managedDllNames -or $_.Name -in $managedPdbNames } |
         Copy-Item -Destination $libStage -Force
 }
 
@@ -148,23 +147,17 @@ New-Item -ItemType Directory -Path $demoStage | Out-Null
 
 # Self-contained dotnet publish output for WpfHelixDemo
 if (Test-Path $demoPublish) {
-    Copy-Item "$demoPublish\*" -Destination $demoStage -Recurse -Force
+    Get-ChildItem $demoPublish | Where-Object { $_.PSIsContainer -or $_.Name -notin $demoExcludedDllNames } |
+        Copy-Item -Destination $demoStage -Recurse -Force
 } else {
     Write-Warning "Demo publish output not found at: $demoPublish"
 }
 
 # Copy native C++ DLLs into the demo package so it is self-contained
-if (Test-Path $binDir) {
-    Get-ChildItem $binDir -Filter "*.dll" |
-        Where-Object { $_.Name -match "^(PclDll|PointCloudDll)" } |
-        Copy-Item -Destination $demoStage -Force
-}
+$nativeDlls | Copy-Item -Destination $demoStage -Force
 
 # Copy PCL/VTK/Boost runtime DLLs so the demo runs without separate installation
-if (Test-Path $dependDir) {
-    Get-ChildItem $dependDir -Filter "*.dll" |
-        Copy-Item -Destination $demoStage -Force
-}
+$runtimeDependencies | Copy-Item -Destination $demoStage -Force
 
 Write-Host "  Files in demo package: $((Get-ChildItem $demoStage).Count)"
 $demoZip = Join-Path $OutDir "demo-$Version-win-x64.zip"
