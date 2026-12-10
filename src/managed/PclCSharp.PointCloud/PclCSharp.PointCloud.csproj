@@ -1,5 +1,20 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>PointCloudSharpDll</RootNamespace>
+    <PackageId>PclCSharp.PointCloud</PackageId>
+    <Description>Point cloud types (PointCloudXYZ, PointCloudXYZRGB, normals and indices) for the PclCSharp PCL wrapper on Windows x64.</Description>
+    <PclCSharpNativeBinary>$(MSBuildThisFileDirectory)..\..\..\bin\PclCSharp.Native.PointCloud.dll</PclCSharpNativeBinary>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(PclCSharpNativeBinary)" Pack="true"
+          PackagePath="runtimes/win-x64/native/" Visible="false" />
+    <None Include="buildTransitive\PclCSharp.PointCloud.targets" Pack="true"
+          PackagePath="buildTransitive/" />
+  </ItemGroup>
+
+  <Target Name="EnsureNativeBinaryForPack" BeforeTargets="GenerateNuspec"
+          Condition="'$(Configuration)' == 'Release' And !Exists('$(PclCSharpNativeBinary)')">
+    <Error Text="Native DLL not found: $(PclCSharpNativeBinary). Build the native projects (build.ps1 or the CMake build) before packing." />
+  </Target>
 </Project>

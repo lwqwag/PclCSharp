@@ -1,0 +1,15 @@
+<Project>
+  <!--
+    Copy the native algorithms DLL next to the consuming application.
+
+    NuGet resolves runtimes/win-x64/native only for RID-specific builds, which
+    excludes the common RID-less case (and .NET Framework projects), so the
+    same DLL is also copied explicitly from the targets file.
+  -->
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == ''">
+    <None Include="$(MSBuildThisFileDirectory)..\runtimes\win-x64\native\PclCSharp.Native.Algorithms.dll"
+          Link="PclCSharp.Native.Algorithms.dll"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

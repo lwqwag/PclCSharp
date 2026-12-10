@@ -6,7 +6,24 @@
     <Company>HP Inc.</Company>
     <Product>PclCSharp</Product>
     <Copyright>Copyright © HP Inc. 2022</Copyright>
+
+    <!-- NuGet package metadata shared by the two libraries.
+         Release builds pass -p:Version=<tag without the leading v>. -->
+    <Version>0.1.0</Version>
+    <Authors>booksuper, lwqwag</Authors>
+    <RepositoryUrl>https://github.com/lwqwag/PclCSharp</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageProjectUrl>https://github.com/lwqwag/PclCSharp</PackageProjectUrl>
+    <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
+    <PackageTags>pcl;point-cloud;pointcloud;win-x64</PackageTags>
+    <PackageReadmeFile>NuGet.md</PackageReadmeFile>
+    <IsPackable>true</IsPackable>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)..\..\docs\NuGet.md"
+          Pack="true" PackagePath="\" Link="NuGet.md" Visible="false" />
+  </ItemGroup>
 
   <!-- The release scripts package the .NET Framework DLLs from the repository's bin directory. -->
   <PropertyGroup Condition="'$(Configuration)' == 'Release' And '$(TargetFramework)' == 'net48'">

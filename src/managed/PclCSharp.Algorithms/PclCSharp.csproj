@@ -2,9 +2,24 @@
   <PropertyGroup>
     <AssemblyName>PclCSharp.Algorithms</AssemblyName>
     <RootNamespace>PclCSharp</RootNamespace>
+    <PackageId>PclCSharp.Algorithms</PackageId>
+    <Description>PCL (Point Cloud Library) algorithms for .NET on Windows x64: filtering, features, keypoints, registration, segmentation and surface reconstruction.</Description>
+    <PclCSharpNativeBinary>$(MSBuildThisFileDirectory)..\..\..\bin\PclCSharp.Native.Algorithms.dll</PclCSharpNativeBinary>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\PclCSharp.PointCloud\PclCSharp.PointCloud.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <None Include="$(PclCSharpNativeBinary)" Pack="true"
+          PackagePath="runtimes/win-x64/native/" Visible="false" />
+    <None Include="buildTransitive\PclCSharp.Algorithms.targets" Pack="true"
+          PackagePath="buildTransitive/" />
+  </ItemGroup>
+
+  <Target Name="EnsureNativeBinaryForPack" BeforeTargets="GenerateNuspec"
+          Condition="'$(Configuration)' == 'Release' And !Exists('$(PclCSharpNativeBinary)')">
+    <Error Text="Native DLL not found: $(PclCSharpNativeBinary). Build the native projects (build.ps1 or the CMake build) before packing." />
+  </Target>
 </Project>
