@@ -12,6 +12,8 @@ PclCSharp 是 PCL（Point Cloud Library）点云库的 .NET 包装，主要集�
 
 [点云算法与调用示例](docs/Algorithms.md)
 
+NuGet 包说明见 [docs/NuGet.md](docs/NuGet.md)，发布流程见 [docs/Release.md](docs/Release.md)。
+
 ## 项目结构
 
 | 路径 | 内容 |

@@ -1,6 +1,8 @@
 name: Publish PclCSharp Release
 
 # Trigger on a version tag push (e.g. v1.2.3) or manually via the Actions UI.
+# Builds the native and managed libraries, publishes the two NuGet packages,
+# and creates the GitHub Release with the runtime/lib/demo zips.
 on:
   push:
     tags:
@@ -22,10 +24,14 @@ concurrency:
 permissions:
   contents: write   # create GitHub Releases and upload assets
   actions: write    # vcpkg GitHub Actions binary caching
+  id-token: write   # OIDC token for NuGet trusted publishing
 
 jobs:
   publish:
     runs-on: windows-latest
+    # Scopes the NUGET_USER secret to this environment and lets you add
+    # required reviewers as an approval gate before anything is published.
+    environment: release
     env:
       # Pinned vcpkg release tag – keep in sync with build.yml.
       # Bump this string to upgrade all PCL/VTK/Boost packages.
@@ -176,6 +182,10 @@ jobs:
       shell: pwsh
       run: cmake --build build --config Release --parallel
 
+    - name: Run native unit tests
+      shell: pwsh
+      run: ctest --test-dir build -C Release --output-on-failure --no-tests=error -L native
+
     # -----------------------------------------------------------------------
     # Build .NET wrapper libraries
     # -----------------------------------------------------------------------
@@ -189,6 +199,36 @@ jobs:
       run: |
         dotnet build "src/managed/PclCSharp.Algorithms/PclCSharp.csproj" `
           --configuration Release -p:Platform=x64 --verbosity minimal
+
+    # -----------------------------------------------------------------------
+    # Pack the NuGet packages (managed libraries + native wrapper DLLs)
+    # -----------------------------------------------------------------------
+    - name: Pack NuGet packages
+      shell: pwsh
+      run: |
+        $ver = '${{ steps.version.outputs.version }}'
+
+        # The packages embed the native DLLs produced by the CMake build.
+        $natives = @(
+          'bin\PclCSharp.Native.Algorithms.dll',
+          'bin\PclCSharp.Native.PointCloud.dll'
+        )
+        foreach ($native in $natives) {
+          if (-not (Test-Path $native)) { throw "Missing native binary: $native" }
+        }
+
+        New-Item -ItemType Directory -Force -Path dist/nuget | Out-Null
+        dotnet pack "src/managed/PclCSharp.PointCloud/PclCSharp.PointCloud.csproj" `
+          --configuration Release -p:Platform=x64 -p:Version=$ver `
+          --output dist/nuget --nologo
+        if ($LASTEXITCODE -ne 0) { throw 'Packing PclCSharp.PointCloud failed.' }
+
+        dotnet pack "src/managed/PclCSharp.Algorithms/PclCSharp.csproj" `
+          --configuration Release -p:Platform=x64 -p:Version=$ver `
+          --output dist/nuget --nologo
+        if ($LASTEXITCODE -ne 0) { throw 'Packing PclCSharp.Algorithms failed.' }
+
+        Get-ChildItem dist/nuget -Filter *.nupkg | Select-Object Name, Length
 
     # -----------------------------------------------------------------------
     # Build WpfHelixDemo (self-contained, win-x64)
@@ -257,6 +297,35 @@ jobs:
         .\pack.ps1 -Version $ver -OutDir dist
 
     # -----------------------------------------------------------------------
+    # Publish the NuGet packages to nuget.org (trusted publishing / OIDC)
+    # -----------------------------------------------------------------------
+    - name: NuGet login (OIDC)
+      id: nuget-login
+      uses: NuGet/login@v1
+      with:
+        # nuget.org profile name, not the e-mail address
+        user: ${{ secrets.NUGET_USER }}
+
+    - name: Push NuGet packages
+      shell: pwsh
+      env:
+        NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+      run: |
+        $ver = '${{ steps.version.outputs.version }}'
+
+        # Publish the dependency package first so restores never see a
+        # package graph that points at a package which does not exist yet.
+        foreach ($id in @('PclCSharp.PointCloud', 'PclCSharp.Algorithms')) {
+          $package = "dist/nuget/$id.$ver.nupkg"
+          if (-not (Test-Path $package)) { throw "Package not found: $package" }
+          dotnet nuget push $package `
+            --api-key $env:NUGET_API_KEY `
+            --source https://api.nuget.org/v3/index.json `
+            --skip-duplicate
+          if ($LASTEXITCODE -ne 0) { throw "Pushing $id failed." }
+        }
+
+    # -----------------------------------------------------------------------
     # Create GitHub Release and upload the three zip assets
     # -----------------------------------------------------------------------
     - name: Create GitHub Release
@@ -289,5 +358,7 @@ jobs:
       uses: actions/upload-artifact@v4
       with:
         name: release-packages-${{ steps.version.outputs.version }}
-        path: dist/*.zip
+        path: |
+          dist/*.zip
+          dist/nuget/*.nupkg
         if-no-files-found: warn
