@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="PclCSharp\PclCSharp.csproj" />
+  <Project Path="PointCloudSharpDll\PointCloudSharpDll.csproj" />
+</Solution>
