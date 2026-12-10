@@ -1,0 +1,16 @@
+add_executable(pcl_native_tests cloud_tests.cpp)
+target_link_libraries(pcl_native_tests PRIVATE PclDll pcl_common)
+target_compile_definitions(pcl_native_tests PRIVATE NOMINMAX)
+set_target_properties(pcl_native_tests PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+)
+
+foreach(test_case IN ITEMS
+    filters extract_indices plane_projection features iss consensus ground smoothing hulls icp gicp ndt invalid_input
+)
+    add_test(NAME native.${test_case} COMMAND pcl_native_tests ${test_case})
+    set_tests_properties(native.${test_case} PROPERTIES
+        WORKING_DIRECTORY "$<TARGET_FILE_DIR:PclDll>"
+        LABELS native
+    )
+endforeach()

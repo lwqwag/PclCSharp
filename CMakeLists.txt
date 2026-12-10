@@ -43,3 +43,8 @@ find_package(PCL REQUIRED COMPONENTS common io filters kdtree search
 
 add_subdirectory(src/native/algorithms)
 add_subdirectory(src/native/pointcloud)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_subdirectory(tests/native)
+endif()

@@ -1,0 +1,376 @@
+#include "pcl_csharp/cloud_api.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <iostream>
+#include <limits>
+#include <memory>
+#include <stdexcept>
+#include <string_view>
+#include <vector>
+
+namespace
+{
+    using pcl_csharp::Cloud;
+    using pcl_csharp::invalid_argument;
+
+    void require(bool condition, const char* message)
+    {
+        if (!condition)
+            throw std::runtime_error(message);
+    }
+
+    bool near(double actual, double expected, double tolerance = 1e-4)
+    {
+        return std::abs(actual - expected) <= tolerance;
+    }
+
+    Cloud makePlane(bool noisy = false)
+    {
+        Cloud cloud;
+        for (int x = 0; x < 7; ++x)
+            for (int y = 0; y < 7; ++y)
+                cloud.emplace_back(x * 0.2f, y * 0.2f, noisy ? (x + y) % 2 * 0.03f : 0.0f);
+        return cloud;
+    }
+
+    Cloud makeVolume(float dx = 0, float dy = 0, float dz = 0)
+    {
+        Cloud cloud;
+        for (int x = 0; x < 10; ++x)
+            for (int y = 0; y < 7; ++y)
+                for (int z = 0; z < 5; ++z)
+                    cloud.emplace_back(dx + x * 0.21f + (y % 3) * 0.007f,
+                        dy + y * 0.18f + z * 0.013f, dz + z * 0.16f + x * 0.002f);
+        return cloud;
+    }
+
+    void filters()
+    {
+        Cloud input;
+        input.emplace_back(-1, 0, 0);
+        input.emplace_back(0, 0, 1);
+        input.emplace_back(1, 0, 2);
+        input.emplace_back(2, 0, 3);
+        input.emplace_back(std::numeric_limits<float>::quiet_NaN(), 0, 0);
+        input.emplace_back(0, 0, std::numeric_limits<float>::infinity());
+        Cloud cleaned;
+        require(cloudRemoveNonFinite(&input, &cleaned) == 0, "RemoveNonFinite failed");
+        require(input.size() == 6 && cleaned.size() == 4 && cleaned.is_dense, "Expected four finite points");
+
+        Cloud output;
+        require(cloudCropBox(&cleaned, &output, 0, 0, 0, 1, 0, 2, 0) == 0, "CropBox failed");
+        require(output.size() == 2 && output[0].x == 0 && output[1].x == 1, "Box must include both boundaries");
+        require(cloudCropBox(&cleaned, &output, 0, 0, 0, 1, 0, 2, 1) == 0, "Inverted CropBox failed");
+        require(output.size() == 2 && output[0].x == -1 && output[1].x == 2, "Expected the box complement");
+
+        Cloud repeat;
+        require(cloudRandomSample(&cleaned, &output, 2, 42) == 0, "RandomSample failed");
+        require(cloudRandomSample(&cleaned, &repeat, 2, 42) == 0, "Repeated RandomSample failed");
+        require(output.size() == 2 && repeat.size() == 2 && output[0].x != output[1].x, "Expected two distinct points");
+        require(output[0].x == repeat[0].x && output[1].x == repeat[1].x, "Equal seeds must select equal points");
+        require(cloudRandomSample(&cleaned, &output, 0, 42) == 0 && output.empty(), "Zero sample size must be empty");
+    }
+
+    void extractIndices()
+    {
+        Cloud input;
+        for (int i = 0; i < 5; ++i)
+            input.emplace_back(static_cast<float>(i), 0, 0);
+        Cloud output;
+        const int selected[] = { 4, 1 };
+        require(cloudExtractIndices(&input, &output, selected, 2, 0) == 0, "ExtractIndices failed");
+        require(output.size() == 2 && output[0].x == 4 && output[1].x == 1, "Expected indices in selection order");
+        require(cloudExtractIndices(&input, &output, selected, 2, 1) == 0, "Inverted ExtractIndices failed");
+        require(output.size() == 3 && output[0].x == 0 && output[1].x == 2 && output[2].x == 3, "Unexpected complement");
+        require(cloudExtractIndices(&input, &input, selected, 2, 0) == 0, "In-place extraction failed");
+        require(input.size() == 2 && input[0].x == 4 && input[1].x == 1, "In-place extraction damaged input before copying");
+    }
+
+    void planeProjection()
+    {
+        Cloud input;
+        input.emplace_back(1, 2, 3);
+        input.emplace_back(-3, 4, -5);
+        Cloud output;
+        require(cloudProjectOnPlane(&input, &output, 0, 0, 2, -4) == 0, "Projection failed");
+        require(output.size() == 2 && near(output[0].z, 2) && near(output[1].z, 2), "Projection must normalize the plane coefficients");
+        require(near(output[0].x, 1) && near(output[1].y, 4), "Projection moved a point along the plane");
+    }
+
+    void features()
+    {
+        const auto input = makePlane();
+        const auto count = static_cast<int>(input.size());
+        std::vector<float> normals(input.size() * 4);
+        require(cloudEstimateNormals(&input, 0.45, normals.data(), count) == 0, "Normal estimation failed");
+        for (std::size_t point = 0; point < input.size(); ++point)
+        {
+            const auto offset = point * 4;
+            require(near(std::abs(normals[offset + 2]), 1) && near(normals[offset + 3], 0),
+                "Expected a vertical normal and zero curvature on the plane");
+        }
+
+        std::vector<float> descriptors(input.size() * 33);
+        require(cloudEstimateFpfh(&input, 0.45, 0.65, descriptors.data(), count) == 0, "FPFH failed");
+        for (std::size_t point = 0; point < input.size(); ++point)
+        {
+            const auto begin = descriptors.begin() + point * 33;
+            const auto end = begin + 33;
+            require(std::all_of(begin, end, [](float value) { return std::isfinite(value) && value >= 0; }),
+                "FPFH bins must be finite and non-negative");
+            require(std::any_of(begin, end, [](float value) { return value > 0; }), "Expected a histogram for every point");
+        }
+        require(cloudEstimateFpfh(&input, 0.01, 0.02, descriptors.data(), count) == invalid_argument,
+            "FPFH must reject neighborhoods without finite normals");
+    }
+
+    void iss()
+    {
+        const auto input = makeVolume();
+        Cloud output;
+        require(cloudDetectIssKeypoints(&input, &output, 0.65, 0.3, 0.995, 0.995, 4) == 0, "ISS failed");
+        require(!output.empty() && output.size() < input.size(), "Expected a nonempty subset of keypoints");
+        for (const auto& keypoint : output)
+        {
+            require(std::any_of(input.begin(), input.end(), [&](const auto& point)
+            {
+                return point.x == keypoint.x && point.y == keypoint.y && point.z == keypoint.z;
+            }), "ISS returned a point outside the source cloud");
+        }
+    }
+
+    void consensus()
+    {
+        auto input = makePlane();
+        input.emplace_back(0.6f, 0.6f, 3.0f);
+        std::array<float, 4> coefficients{};
+        std::vector<int> indices(input.size());
+        const auto count = static_cast<int>(indices.size());
+        const int inliers = cloudFitConsensusModel(&input, 0, 0.01, 100, coefficients.data(),
+            static_cast<int>(coefficients.size()), indices.data(), count);
+        require(inliers == count - 1, "Plane fit should reject the elevated outlier");
+        require(std::find(indices.begin(), indices.begin() + inliers, count - 1) == indices.begin() + inliers,
+            "Plane fit returned the elevated outlier as an inlier");
+        require(near(std::abs(coefficients[2]), 1) && near(coefficients[3], 0), "Unexpected plane coefficients");
+
+        Cloud line;
+        Cloud sphere;
+        constexpr int point_count = 40;
+        for (int i = 0; i < point_count; ++i)
+        {
+            const auto step = static_cast<float>(i);
+            line.emplace_back(step, 2 * step, -step);
+            const float z = 1.0f - (2 * step + 1) / point_count;
+            const float angle = 2.39996323f * step;
+            const float radius = 2 * std::sqrt(1 - z * z);
+            sphere.emplace_back(1 + radius * std::cos(angle), -2 + radius * std::sin(angle), 3 + 2 * z);
+        }
+
+        std::array<int, point_count> fitted_indices{};
+        std::array<float, 6> line_coefficients{};
+        require(cloudFitConsensusModel(&line, 1, 0.01, 100, line_coefficients.data(), 6,
+            fitted_indices.data(), point_count) == point_count, "Expected all points to lie on the fitted line");
+        require(near(std::abs(line_coefficients[4]), 2 / std::sqrt(6.0)), "Unexpected fitted line direction");
+
+        require(cloudFitConsensusModel(&sphere, 2, 0.01, 100, coefficients.data(), 4,
+            fitted_indices.data(), point_count) == point_count, "Expected all points to lie on the fitted sphere");
+        require(near(coefficients[0], 1) && near(coefficients[1], -2) && near(coefficients[2], 3) && near(coefficients[3], 2),
+            "Unexpected fitted sphere center or radius");
+    }
+
+    void ground()
+    {
+        auto input = makePlane();
+        input.emplace_back(0.6f, 0.6f, 3.0f);
+        std::vector<int> indices(input.size());
+        const auto count = static_cast<int>(indices.size());
+        const int ground_count = cloudExtractGroundIndices(&input, 0.2f, 2, 0.7f, 0.1f, 0.6f, indices.data(), count);
+        require(ground_count == count - 1, "Ground filter should keep all points on the plane");
+        require(std::find(indices.begin(), indices.begin() + ground_count, count - 1) == indices.begin() + ground_count,
+            "Ground filter kept the elevated return");
+    }
+
+    void smoothing()
+    {
+        const auto input = makePlane(true);
+        Cloud output;
+        require(cloudMovingLeastSquares(&input, &output, 0.5, 2) == 0, "MLS failed");
+        require(output.size() == input.size(), "Expected every point to have enough neighbors");
+        const auto residual = [](const Cloud& cloud)
+        {
+            double sum = 0;
+            for (const auto& point : cloud)
+                sum += std::abs(point.z - 0.015);
+            return sum;
+        };
+        require(residual(output) < residual(input), "MLS did not reduce the plane residual");
+    }
+
+    void hulls()
+    {
+        const auto input = makePlane();
+        Cloud vertices;
+        pcl_csharp::HullFaces* faces = nullptr;
+        const auto convex_count = cloudReconstructHull(&input, &vertices, 2, 0, &faces);
+        std::unique_ptr<pcl_csharp::HullFaces, decltype(&cloudFreeHullFaces)> convex(faces, cloudFreeHullFaces);
+        require(convex_count == 1 && vertices.size() == 4, "Expected one convex quadrilateral");
+        std::array<int, 4> polygon{};
+        require(cloudHullFaceSize(convex.get(), 0) == 4, "Expected four face indices");
+        require(cloudCopyHullFace(convex.get(), 0, polygon.data(), 4) == 0, "Convex face copy failed");
+        std::sort(polygon.begin(), polygon.end());
+        require(polygon == std::array<int, 4>{ 0, 1, 2, 3 }, "Convex face must refer to all four vertices");
+        require(cloudCopyHullFace(convex.get(), 0, polygon.data(), 3) == invalid_argument,
+            "Incorrect destination size for a hull polygon must be rejected");
+
+        const auto concave_count = cloudReconstructHull(&input, &vertices, 2, 0.4, &faces);
+        std::unique_ptr<pcl_csharp::HullFaces, decltype(&cloudFreeHullFaces)> concave(faces, cloudFreeHullFaces);
+        require(concave_count > 0 && vertices.size() >= 4, "Expected a concave hull with polygons");
+        for (int face = 0; face < concave_count; ++face)
+        {
+            const int size = cloudHullFaceSize(concave.get(), face);
+            require(size >= 3, "Expected polygons to have at least three vertices");
+            std::vector<int> indices(size);
+            require(cloudCopyHullFace(concave.get(), face, indices.data(), size) == 0, "Concave face copy failed");
+            require(std::all_of(indices.begin(), indices.end(), [&](int index)
+            {
+                return index >= 0 && static_cast<std::size_t>(index) < vertices.size();
+            }), "Concave face contains an out-of-range vertex index");
+        }
+
+        Cloud tetrahedron;
+        tetrahedron.emplace_back(0, 0, 0);
+        tetrahedron.emplace_back(1, 0, 0);
+        tetrahedron.emplace_back(0, 1, 0);
+        tetrahedron.emplace_back(0, 0, 1);
+        const auto face_count = cloudReconstructHull(&tetrahedron, &vertices, 3, 0, &faces);
+        std::unique_ptr<pcl_csharp::HullFaces, decltype(&cloudFreeHullFaces)> solid(faces, cloudFreeHullFaces);
+        require(face_count == 4 && vertices.size() == 4, "Expected a tetrahedral hull");
+        for (int face = 0; face < face_count; ++face)
+            require(cloudHullFaceSize(solid.get(), face) == 3, "Tetrahedron faces must be triangles");
+    }
+
+    void checkTranslation(const std::array<float, 16>& matrix)
+    {
+        require(near(matrix[3], 0.035, 0.002) && near(matrix[7], -0.029, 0.002) && near(matrix[11], 0.026, 0.002),
+            "Unexpected source-to-target translation in row-major matrix");
+    }
+
+    void icp()
+    {
+        const auto source = makeVolume();
+        const auto target = makeVolume(0.035f, -0.029f, 0.026f);
+        Cloud aligned;
+        std::array<float, 16> transform{};
+        double fitness = 0;
+        require(cloudAlignIcp(&source, &target, &aligned, 50, 0.15, 1e-6, nullptr, transform.data(), &fitness) == 1,
+            "ICP did not converge");
+        checkTranslation(transform);
+        require(aligned.size() == source.size() && fitness < 1e-6, "ICP fitness is too high");
+        require(cloudAlignIcp(&source, &target, &aligned, 50, 0.001, 1e-6, nullptr, transform.data(), &fitness) == 0,
+            "ICP should report nonconvergence when the correspondence cutoff excludes all points");
+    }
+
+    void gicp()
+    {
+        auto source = makeVolume();
+        auto target = makeVolume(0.035f, -0.029f, 0.026f);
+        // The native point-cloud API can populate the point vector without setting its dimensions.
+        source.width = source.height = target.width = target.height = 0;
+        Cloud aligned;
+        std::array<float, 16> transform{};
+        double fitness = 0;
+        require(cloudAlignGicp(&source, &target, &aligned, 50, 0.15, 1e-6, 20, nullptr, transform.data(), &fitness) == 1,
+            "GICP must converge for clouds with missing dimensions");
+        checkTranslation(transform);
+        require(aligned.size() == source.size() && fitness < 1e-5, "GICP fitness is too high");
+        require(source.width == 0 && target.width == 0, "GICP modified input dimensions");
+    }
+
+    void ndt()
+    {
+        const auto source = makeVolume();
+        const auto target = makeVolume(0.035f, -0.029f, 0.026f);
+        const std::array<float, 16> guess = {
+            1, 0, 0, 0.035f,
+            0, 1, 0, -0.029f,
+            0, 0, 1, 0.026f,
+            0, 0, 0, 1
+        };
+        Cloud aligned;
+        std::array<float, 16> transform{};
+        double fitness = 0;
+        require(cloudAlignNdt(&source, &target, &aligned, 50, 0.5f, 0.1, 0.01,
+            guess.data(), transform.data(), &fitness) == 1, "NDT did not converge");
+        require(aligned.size() == source.size() && fitness < 0.005, "NDT fitness is too high");
+    }
+
+    void invalidInput()
+    {
+        Cloud input;
+        input.emplace_back(1, 2, 3);
+        Cloud output = input;
+        const int outside = 1;
+        const int count = 1;
+        float short_buffer = 123.0f;
+        require(cloudRemoveNonFinite(nullptr, &output) == invalid_argument, "Expected null input to be rejected");
+        require(cloudExtractIndices(&input, &output, &outside, count, 0) == invalid_argument,
+            "Expected an out-of-range index to be rejected");
+        require(cloudProjectOnPlane(&input, &output, 0, 0, 0, 1) == invalid_argument, "Expected a degenerate plane to be rejected");
+        require(output.size() == 1 && output[0].z == 3, "Invalid calls modified the destination cloud");
+        require(cloudEstimateNormals(&input, 1, &short_buffer, 0) == invalid_argument,
+            "Expected a mismatched output buffer capacity to be rejected");
+        require(short_buffer == 123.0f, "Invalid normal result overwrote the caller's buffer");
+    }
+
+    struct TestCase
+    {
+        std::string_view name;
+        void (*run)();
+    };
+
+    constexpr TestCase cases[] = {
+        { "filters", filters },
+        { "extract_indices", extractIndices },
+        { "plane_projection", planeProjection },
+        { "features", features },
+        { "iss", iss },
+        { "consensus", consensus },
+        { "ground", ground },
+        { "smoothing", smoothing },
+        { "hulls", hulls },
+        { "icp", icp },
+        { "gicp", gicp },
+        { "ndt", ndt },
+        { "invalid_input", invalidInput },
+    };
+}
+
+int main(int argc, char* argv[])
+{
+    if (argc != 2)
+    {
+        std::cerr << "Usage: pcl_native_tests <test-case>\n";
+        return 2;
+    }
+
+    for (const auto& test : cases)
+    {
+        if (test.name != argv[1])
+            continue;
+        try
+        {
+            test.run();
+            return 0;
+        }
+        catch (const std::exception& error)
+        {
+            std::cerr << test.name << ": " << error.what() << '\n';
+            return 1;
+        }
+    }
+
+    std::cerr << "Unknown test case: " << argv[1] << '\n';
+    return 2;
+}
