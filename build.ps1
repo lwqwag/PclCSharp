@@ -7,7 +7,7 @@
     Steps performed:
       1. Locate and activate an MSVC x64 toolchain.
       2. Resolve (or clone/bootstrap) vcpkg.
-      3. Install required dependencies with vcpkg (pcl).
+      3. Install required dependencies with vcpkg (pcl and vtk).
       4. Configure and build the C++ DLLs with CMake + Ninja + vcpkg toolchain.
       5. Build the .NET solution with MSBuild.
       6. Collect runtime DLLs into depend\x64.
@@ -229,7 +229,7 @@ Write-Host "  triplet    = $VcpkgTriplet"
 # ---------------------------------------------------------------------------
 if (-not $SkipInstallDeps) {
     Write-Step "Installing dependencies via vcpkg"
-    & $vcpkg.Exe install pcl --triplet $VcpkgTriplet
+    & $vcpkg.Exe install pcl vtk --triplet $VcpkgTriplet
     if ($LASTEXITCODE -ne 0) {
         Write-Error "vcpkg install 失败。"
         exit 1

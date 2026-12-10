@@ -7,6 +7,7 @@ set(SOURCES
 )
 
 add_library(PointCloudDll SHARED ${SOURCES})
+set_target_properties(PointCloudDll PROPERTIES OUTPUT_NAME "PclCSharp.Native.PointCloud")
 
 target_compile_definitions(PointCloudDll PRIVATE
     POINTCLOUDDLL_EXPORTS

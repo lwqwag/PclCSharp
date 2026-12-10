@@ -1,4 +1,5 @@
 #include "io.h"
+#include <pcl/common/point_tests.h>
 
 void Pc2Array(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud_in, double * out_x, double * out_y, double * out_z)
 {
@@ -52,11 +53,9 @@ HEAD int CallingConvention loadPcdFile(char* path, pcl::PointCloud<pcl::PointXYZ
 // Load OBJ file.
 HEAD int CallingConvention loadObjFile(char* path, pcl::PointCloud<pcl::PointXYZ> * pc)
 {
-	// Direct use of pcl::io::loadOBJFile is not suitable here.
-	// Use loadPolygonFile first, then convert mesh.cloud with fromPCLPointCloud2.
 	pcl::PolygonMesh mesh;
 
-	if (pcl::io::loadPolygonFile(path, mesh) < 0)
+	if (pcl::io::loadOBJFile(path, mesh) < 0)
 	{
 		cout << "load failed" << endl;
 		return 0;
@@ -133,7 +132,18 @@ HEAD void CallingConvention stl2PointCloud(char * path, pcl::PointCloud<pcl::Poi
 	vtkSmartPointer<vtkSTLReader> stlreader = vtkSmartPointer<vtkSTLReader>::New();
 	stlreader->SetFileName(path);
 	stlreader->Update();
-	vtkSmartPointer<vtkPolyData> poly = vtkSmartPointer<vtkPolyData>::New();
-	poly = stlreader->GetOutput();
-	pcl::io::vtkPolyDataToPointCloud(poly, *pc);
+	auto* poly = stlreader->GetOutput();
+	const auto count = poly->GetNumberOfPoints();
+	pc->clear();
+	pc->reserve(static_cast<std::size_t>(count));
+	pc->is_dense = true;
+	for (vtkIdType i = 0; i < count; ++i)
+	{
+		double coordinates[3];
+		poly->GetPoint(i, coordinates);
+		pcl::PointXYZ point(static_cast<float>(coordinates[0]), static_cast<float>(coordinates[1]),
+			static_cast<float>(coordinates[2]));
+		pc->push_back(point);
+		pc->is_dense = pc->is_dense && pcl::isFinite(point);
+	}
 }

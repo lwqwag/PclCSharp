@@ -7,8 +7,6 @@
 #include <vtkSmartPointer.h>
 #include <vtkSTLReader.h>
 #include <vtkPolyData.h>
-#include <pcl/io/vtk_io.h>
-#include <pcl/io/vtk_lib_io.h>
 #include <pcl/io/obj_io.h>
 #include <pcl/common/transforms.h>
 #include <pcl/common/common.h>

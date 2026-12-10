@@ -2,8 +2,9 @@ cmake_minimum_required(VERSION 3.20)
 project(PclDll CXX)
 
 find_package(PCL REQUIRED)
+find_package(VTK REQUIRED COMPONENTS CommonCore CommonDataModel IOGeometry)
 
-# Source files for the PclSharpWrapper DLL
+# Source files for the native algorithms DLL
 set(SOURCES
     filter.cpp
     io.cpp
@@ -27,6 +28,7 @@ set(HEADERS
 )
 
 add_library(PclDll SHARED ${SOURCES} ${HEADERS})
+set_target_properties(PclDll PROPERTIES OUTPUT_NAME "PclCSharp.Native.Algorithms")
 
 target_compile_options(PclDll PRIVATE ${PCL_DEFINITIONS})
 
@@ -39,8 +41,8 @@ target_compile_definitions(PclDll PRIVATE
     NOMINMAX
 )
 
-target_include_directories(PclDll PRIVATE ${PCL_INCLUDE_DIRS})
-target_link_libraries(PclDll PRIVATE ${PCL_LIBRARIES})
+target_include_directories(PclDll PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include" PRIVATE ${PCL_INCLUDE_DIRS})
+target_link_libraries(PclDll PRIVATE ${PCL_LIBRARIES} VTK::CommonCore VTK::CommonDataModel VTK::IOGeometry)
 target_link_directories(PclDll PRIVATE ${PCL_LIBRARY_DIRS})
 
 if(MSVC)
