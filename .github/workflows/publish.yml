@@ -28,7 +28,10 @@ permissions:
 
 jobs:
   publish:
-    runs-on: windows-latest
+    # Pin the VS 2022 image: windows-latest ships VS 2026 / MSVC 14.52, where
+    # stdext::checked_array_iterator was removed. VTK 9.3's bundled diy2/fmt
+    # headers still use it, so the vcpkg VTK build fails there.
+    runs-on: windows-2022
     # Scopes the NUGET_USER secret to this environment and lets you add
     # required reviewers as an approval gate before anything is published.
     environment: release
