@@ -1,0 +1,59 @@
+#pragma once
+
+#include <pcl/point_cloud.h>
+#include <pcl/point_types.h>
+
+#ifdef PCLSHARPWRAPPER_EXPORTS
+#define PCL_CSHARP_EXPORT extern "C" __declspec(dllexport)
+#else
+#define PCL_CSHARP_EXPORT extern "C" __declspec(dllimport)
+#endif
+
+namespace pcl_csharp
+{
+    using Cloud = pcl::PointCloud<pcl::PointXYZ>;
+    struct HullFaces;
+
+    constexpr int invalid_argument = -1;
+    constexpr int algorithm_failed = -2;
+}
+
+PCL_CSHARP_EXPORT int __stdcall cloudRemoveNonFinite(const pcl_csharp::Cloud* input, pcl_csharp::Cloud* output);
+PCL_CSHARP_EXPORT int __stdcall cloudCropBox(const pcl_csharp::Cloud* input, pcl_csharp::Cloud* output,
+    float min_x, float min_y, float min_z, float max_x, float max_y, float max_z, int negative);
+PCL_CSHARP_EXPORT int __stdcall cloudRandomSample(
+    const pcl_csharp::Cloud* input, pcl_csharp::Cloud* output, unsigned int count, unsigned int seed);
+PCL_CSHARP_EXPORT int __stdcall cloudExtractIndices(
+    const pcl_csharp::Cloud* input, pcl_csharp::Cloud* output, const int* indices, int count, int negative);
+PCL_CSHARP_EXPORT int __stdcall cloudProjectOnPlane(
+    const pcl_csharp::Cloud* input, pcl_csharp::Cloud* output, float a, float b, float c, float d);
+
+PCL_CSHARP_EXPORT int __stdcall cloudEstimateNormals(const pcl_csharp::Cloud* input, double radius, float* output, int count);
+PCL_CSHARP_EXPORT int __stdcall cloudEstimateFpfh(
+    const pcl_csharp::Cloud* input, double normal_radius, double feature_radius, float* output, int count);
+PCL_CSHARP_EXPORT int __stdcall cloudDetectIssKeypoints(const pcl_csharp::Cloud* input, pcl_csharp::Cloud* output,
+    double salient_radius, double non_max_radius, double threshold21, double threshold32, int min_neighbors);
+
+PCL_CSHARP_EXPORT int __stdcall cloudAlignIcp(const pcl_csharp::Cloud* source, const pcl_csharp::Cloud* target,
+    pcl_csharp::Cloud* output, int iterations, double max_distance, double transformation_epsilon,
+    const float* initial_transform, float* transform, double* fitness);
+PCL_CSHARP_EXPORT int __stdcall cloudAlignGicp(const pcl_csharp::Cloud* source, const pcl_csharp::Cloud* target,
+    pcl_csharp::Cloud* output, int iterations, double max_distance, double transformation_epsilon,
+    int correspondence_neighbors, const float* initial_transform, float* transform, double* fitness);
+PCL_CSHARP_EXPORT int __stdcall cloudAlignNdt(const pcl_csharp::Cloud* source, const pcl_csharp::Cloud* target,
+    pcl_csharp::Cloud* output, int iterations, float resolution, double step_size, double transformation_epsilon,
+    const float* initial_transform, float* transform, double* fitness);
+
+PCL_CSHARP_EXPORT int __stdcall cloudFitConsensusModel(const pcl_csharp::Cloud* input, int model,
+    double distance_threshold, int max_iterations, float* coefficients, int coefficient_count,
+    int* output_indices, int index_capacity);
+PCL_CSHARP_EXPORT int __stdcall cloudExtractGroundIndices(const pcl_csharp::Cloud* input, float cell_size,
+    int max_window_size, float slope, float initial_distance, float max_distance, int* output_indices, int index_capacity);
+
+PCL_CSHARP_EXPORT int __stdcall cloudReconstructHull(const pcl_csharp::Cloud* input, pcl_csharp::Cloud* output,
+    int dimension, double alpha, pcl_csharp::HullFaces** faces);
+PCL_CSHARP_EXPORT void __stdcall cloudFreeHullFaces(pcl_csharp::HullFaces* faces);
+PCL_CSHARP_EXPORT int __stdcall cloudHullFaceSize(const pcl_csharp::HullFaces* faces, int index);
+PCL_CSHARP_EXPORT int __stdcall cloudCopyHullFace(const pcl_csharp::HullFaces* faces, int index, int* output, int count);
+PCL_CSHARP_EXPORT int __stdcall cloudMovingLeastSquares(
+    const pcl_csharp::Cloud* input, pcl_csharp::Cloud* output, double radius, int polynomial_order);

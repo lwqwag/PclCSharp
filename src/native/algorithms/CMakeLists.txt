@@ -6,6 +6,12 @@ find_package(VTK REQUIRED COMPONENTS CommonCore CommonDataModel IOGeometry)
 
 # Source files for the native algorithms DLL
 set(SOURCES
+    cloud_features.cpp
+    cloud_filters.cpp
+    cloud_registration.cpp
+    cloud_segmentation.cpp
+    cloud_surface.cpp
+    consensus_models.cpp
     filter.cpp
     io.cpp
     kdtree.cpp
@@ -17,6 +23,8 @@ set(SOURCES
 )
 
 set(HEADERS
+    cloud_algorithms.h
+    include/pcl_csharp/cloud_api.h
     filter.h
     io.h
     kdtree.h
