@@ -18,6 +18,11 @@
 
 .PARAMETER VcpkgTriplet
     vcpkg triplet. Default: x64-windows.
+    Use x64-windows-release to install release binaries only (the CI triplet).
+
+.PARAMETER VcpkgOverlayTriplets
+    Overlay triplet directory. Defaults to tools\vcpkg\triplets when present,
+    which contains the release-only x64-windows-release triplet.
 
 .PARAMETER Config
     CMake / MSBuild build configuration. Default: Release.
@@ -50,6 +55,7 @@
 param(
     [string] $VcpkgRoot      = "",
     [string] $VcpkgTriplet   = "x64-windows",
+    [string] $VcpkgOverlayTriplets = "",
     [string] $BuildDir       = "build",
     [string] $Config         = "Release",
     [switch] $SkipInstallDeps,
@@ -220,16 +226,25 @@ if (-not (Test-Path $vcpkg.Toolchain)) {
 
 $VcpkgRoot = $vcpkg.Root
 $env:VCPKG_ROOT = $VcpkgRoot
+
+if (-not $VcpkgOverlayTriplets) {
+    $defaultOverlay = Join-Path $RepoRoot "tools\vcpkg\triplets"
+    if (Test-Path $defaultOverlay) { $VcpkgOverlayTriplets = $defaultOverlay }
+}
+
 Write-Host "  VCPKG_ROOT = $VcpkgRoot"
 Write-Host "  vcpkg.exe  = $($vcpkg.Exe)"
 Write-Host "  triplet    = $VcpkgTriplet"
+if ($VcpkgOverlayTriplets) { Write-Host "  overlay    = $VcpkgOverlayTriplets" }
 
 # ---------------------------------------------------------------------------
 # Step 3 – Install dependencies with vcpkg
 # ---------------------------------------------------------------------------
 if (-not $SkipInstallDeps) {
     Write-Step "Installing dependencies via vcpkg"
-    & $vcpkg.Exe install pcl vtk --triplet $VcpkgTriplet
+    $installArgs = @("install", "pcl", "vtk", "--triplet", $VcpkgTriplet)
+    if ($VcpkgOverlayTriplets) { $installArgs += "--overlay-triplets=$VcpkgOverlayTriplets" }
+    & $vcpkg.Exe @installArgs
     if ($LASTEXITCODE -ne 0) {
         Write-Error "vcpkg install 失败。"
         exit 1
@@ -268,12 +283,17 @@ if (-not $SkipCpp) {
     }
 
     Write-Host "  CMake binary dir: $buildDir"
-    cmake -S $RepoRoot -B $buildDir `
-          -G Ninja `
-          "-DCMAKE_BUILD_TYPE=$Config" `
-        "-DCMAKE_TOOLCHAIN_FILE=$($vcpkg.Toolchain)" `
-        "-DVCPKG_TARGET_TRIPLET=$VcpkgTriplet" `
+    $cmakeArgs = @(
+        "-S", $RepoRoot,
+        "-B", $buildDir,
+        "-G", "Ninja",
+        "-DCMAKE_BUILD_TYPE=$Config",
+        "-DCMAKE_TOOLCHAIN_FILE=$($vcpkg.Toolchain)",
+        "-DVCPKG_TARGET_TRIPLET=$VcpkgTriplet",
         "-DVCPKG_APPLOCAL_DEPS=ON"
+    )
+    if ($VcpkgOverlayTriplets) { $cmakeArgs += "-DVCPKG_OVERLAY_TRIPLETS=$VcpkgOverlayTriplets" }
+    cmake @cmakeArgs
     if ($LASTEXITCODE -ne 0) { Write-Error "CMake configure failed."; exit 1 }
 
     Write-Step "Building C++ DLLs"

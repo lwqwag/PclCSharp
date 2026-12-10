@@ -111,7 +111,7 @@ jobs:
       uses: actions/cache@v4
       with:
         path: C:\vcpkg\installed
-        key: vcpkg-installed-${{ runner.os }}-${{ env.VCPKG_COMMIT }}-pcl-vtk-x64-windows
+        key: vcpkg-installed-${{ runner.os }}-${{ env.VCPKG_COMMIT }}-pcl-vtk-x64-windows-release
         restore-keys: |
           vcpkg-installed-${{ runner.os }}-${{ env.VCPKG_COMMIT }}-
 
@@ -161,7 +161,8 @@ jobs:
       run: |
         Write-Host "vcpkg root: $env:VCPKG_ROOT"
         & ./tools/ci/prepare-gl2ps-download.ps1 -VcpkgRoot $env:VCPKG_ROOT
-        & "$env:VCPKG_ROOT\vcpkg.exe" install "pcl[vtk]:x64-windows" `
+        & "$env:VCPKG_ROOT\vcpkg.exe" install "pcl[vtk]:x64-windows-release" `
+            "--overlay-triplets=$env:GITHUB_WORKSPACE/tools/vcpkg/triplets" `
             --no-print-usage `
             --clean-buildtrees-after-build `
             --clean-packages-after-build
@@ -176,7 +177,7 @@ jobs:
           -G Ninja `
           -DCMAKE_BUILD_TYPE=Release `
           "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
-          -DVCPKG_TARGET_TRIPLET=x64-windows
+          -DVCPKG_TARGET_TRIPLET=x64-windows-release
 
     - name: Build C++ DLLs with CMake
       shell: pwsh
@@ -251,7 +252,7 @@ jobs:
       run: |
         ./tools/ci/collect-runtime-dlls.ps1 `
           -VcpkgRoot $env:VCPKG_ROOT `
-          -Triplet x64-windows `
+          -Triplet x64-windows-release `
           -Destination depend/x64 `
           -BinDir bin `
           -Configuration Release `

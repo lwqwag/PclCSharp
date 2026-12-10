@@ -50,6 +50,18 @@
 .\build.ps1 -VcpkgTriplet x64-windows
 ```
 
+### 只安装 Release 依赖（CI 使用的 triplet）
+
+CI 使用自定义 triplet `x64-windows-release`（定义在 `tools/vcpkg/triplets/x64-windows-release.cmake`），只编译依赖的 Release 版本，跳过 Debug。VTK 的 Debug 构建既慢又在 GitHub runner 上不稳定，因此 CI 不再构建它。
+
+本地也可以使用同一套依赖：
+
+```powershell
+.\build.ps1 -VcpkgTriplet x64-windows-release
+```
+
+`build.ps1` 会自动把 `tools\vcpkg\triplets` 作为 `--overlay-triplets` 传给 vcpkg，无需额外参数。默认仍是 `x64-windows`（同时安装 Release 和 Debug），适合需要调试原生层的场景。
+
 ### 指定 CMake 二进制目录
 
 ```powershell

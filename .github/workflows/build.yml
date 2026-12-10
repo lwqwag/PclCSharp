@@ -82,7 +82,7 @@ jobs:
       uses: actions/cache@v4
       with:
         path: C:\vcpkg\installed
-        key: vcpkg-installed-${{ runner.os }}-${{ env.VCPKG_COMMIT }}-pcl-vtk-x64-windows
+        key: vcpkg-installed-${{ runner.os }}-${{ env.VCPKG_COMMIT }}-pcl-vtk-x64-windows-release
         restore-keys: |
           vcpkg-installed-${{ runner.os }}-${{ env.VCPKG_COMMIT }}-
 
@@ -133,10 +133,12 @@ jobs:
         Write-Host "vcpkg root: $env:VCPKG_ROOT"
         & ./tools/ci/prepare-gl2ps-download.ps1 -VcpkgRoot $env:VCPKG_ROOT
 
-        # Install PCL and all its dependencies (Eigen3, Boost, FLANN, qhull, VTK…).
-        # On a cold runner this compiles everything from source; subsequent runs
-        # restore pre-built binaries from the GitHub Actions binary cache above.
-        & "$env:VCPKG_ROOT\vcpkg.exe" install "pcl[vtk]:x64-windows" `
+        # Install PCL and all its dependencies (Eigen3, Boost, FLANN, qhull, VTK…)
+        # for the Release-only triplet. On a cold runner this compiles everything
+        # from source; later runs restore pre-built binaries from the GitHub
+        # Actions binary cache above.
+        & "$env:VCPKG_ROOT\vcpkg.exe" install "pcl[vtk]:x64-windows-release" `
+            "--overlay-triplets=$env:GITHUB_WORKSPACE/tools/vcpkg/triplets" `
             --no-print-usage `
             --clean-buildtrees-after-build `
             --clean-packages-after-build
@@ -147,7 +149,7 @@ jobs:
           -G Ninja `
           -DCMAKE_BUILD_TYPE=Release `
           "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
-          -DVCPKG_TARGET_TRIPLET=x64-windows
+          -DVCPKG_TARGET_TRIPLET=x64-windows-release
       shell: pwsh
 
     - name: Build C++ DLLs with CMake
@@ -189,7 +191,7 @@ jobs:
       run: |
         ./tools/ci/collect-runtime-dlls.ps1 `
           -VcpkgRoot $env:VCPKG_ROOT `
-          -Triplet x64-windows `
+          -Triplet x64-windows-release `
           -Destination depend/x64 `
           -BinDir bin `
           -Configuration Release `
