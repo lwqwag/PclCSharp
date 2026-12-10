@@ -6,6 +6,8 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7559}") = "PclCSharp.Algorithms", "src
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7559}") = "PclCSharp.PointCloud", "src\managed\PclCSharp.PointCloud\PclCSharp.PointCloud.csproj", "{FC387307-696B-41C2-922D-EF6775086657}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7559}") = "WpfHelixDemo", "samples\WpfHelixDemo\WpfHelixDemo.csproj", "{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -20,5 +22,9 @@ Global
 		{FC387307-696B-41C2-922D-EF6775086657}.Debug|x64.Build.0 = Debug|x64
 		{FC387307-696B-41C2-922D-EF6775086657}.Release|x64.ActiveCfg = Release|x64
 		{FC387307-696B-41C2-922D-EF6775086657}.Release|x64.Build.0 = Release|x64
+		{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}.Debug|x64.ActiveCfg = Debug|x64
+		{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}.Debug|x64.Build.0 = Debug|x64
+		{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}.Release|x64.ActiveCfg = Release|x64
+		{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}.Release|x64.Build.0 = Release|x64
 	EndGlobalSection
 EndGlobal

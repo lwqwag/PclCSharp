@@ -432,3 +432,8 @@ FodyWeavers.xsd
 *.msp
 build
 dist/
+
+# The sample meshes use the Wavefront OBJ format.
+!/samples/data/obj/
+!/samples/data/obj/*.obj
+/samples/WpfHelixDemo/publish/

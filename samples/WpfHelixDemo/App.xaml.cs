@@ -8,11 +8,8 @@ public partial class App : Application
 {
     static App()
     {
-        var rootBinPath = Path.GetFullPath(Path.Combine(
-            AppContext.BaseDirectory,
-            "..", "..", "..", "..", "..", "..", "bin"));
-
-        if (!Directory.Exists(rootBinPath))
+        var rootBinPath = FindRepositoryBin();
+        if (rootBinPath == null)
         {
             return;
         }
@@ -36,5 +33,19 @@ public partial class App : Application
                 : rootBinPath + Path.PathSeparator + currentPath;
             Environment.SetEnvironmentVariable("PATH", updatedPath);
         }
+    }
+
+    private static string? FindRepositoryBin()
+    {
+        for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory != null; directory = directory.Parent)
+        {
+            if (!File.Exists(Path.Combine(directory.FullName, "PclCSharp.sln")))
+                continue;
+
+            var bin = Path.Combine(directory.FullName, "bin");
+            return Directory.Exists(bin) ? bin : null;
+        }
+
+        return null;
     }
 }
