@@ -310,42 +310,19 @@ if (-not $SkipDotNet) {
 if (-not $SkipCollect) {
     Write-Step "Collecting runtime DLLs into depend\x64"
 
-    $destDir = Join-Path $RepoRoot "depend\x64"
-    if (-not (Test-Path $destDir)) { New-Item -ItemType Directory -Path $destDir | Out-Null }
-
-    # Copy runtime DLLs directly from vcpkg installed/<triplet>/bin.
-    $vcpkgBin = Join-Path $VcpkgRoot "installed\$VcpkgTriplet\bin"
-    if (Test-Path $vcpkgBin) {
-        $vcpkgCopied = 0
-        Get-ChildItem $vcpkgBin -Filter "*.dll" | ForEach-Object {
-            Copy-Item $_.FullName -Destination $destDir -Force
-            $vcpkgCopied++
-        }
-        Write-Host "  Copied $vcpkgCopied DLL(s) from $vcpkgBin"
-    } else {
-        Write-Warning "vcpkg bin 目录不存在: $vcpkgBin"
-    }
-
-    Write-Host ""
-    Write-Host "  Runtime DLLs in depend\x64:"
-    Get-ChildItem $destDir | Sort-Object Name | ForEach-Object { Write-Host "    $($_.Name)" }
-
-    # Also copy any applocal dependencies that CMake placed next to outputs.
-    $binDir = Join-Path $RepoRoot "bin"
-    if (Test-Path $binDir) {
-        $binCopied = 0
-        Get-ChildItem $binDir -Filter "*.dll" |
-            Where-Object {
-                $_.Name -notlike "PclCSharp.*.dll" -and
-                $_.Name -notin @("PclCSharp.dll", "PointCloudSharpDll.dll", "PclDll.dll", "PointCloudDll.dll")
-            } |
-            ForEach-Object {
-                Copy-Item $_.FullName -Destination $destDir -Force
-                $binCopied++
-            }
-        if ($binCopied -gt 0) {
-            Write-Host "  Copied $binCopied DLL(s) from bin\ (vcpkg applocal dependencies)"
-        }
+    # Shared with CI so local and release packages contain the same DLLs.
+    $collector = Join-Path $RepoRoot "tools\ci\collect-runtime-dlls.ps1"
+    try {
+        & $collector `
+            -VcpkgRoot $VcpkgRoot `
+            -Triplet $VcpkgTriplet `
+            -Destination (Join-Path $RepoRoot "depend\x64") `
+            -BinDir (Join-Path $RepoRoot "bin") `
+            -Configuration $Config `
+            -Clean
+    } catch {
+        Write-Error "Collecting runtime DLLs failed: $_"
+        exit 1
     }
 } else {
     Write-Host "  [SkipCollect] Skipping DLL collection step."

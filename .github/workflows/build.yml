@@ -185,45 +185,15 @@ jobs:
         path: msbuild.binlog
 
     - name: Collect runtime DLLs into depend/x64
-      run: |
-        $vcpkgBin = "$env:VCPKG_ROOT\installed\x64-windows\bin"
-        $destDir  = "depend\x64"
-        New-Item -ItemType Directory -Force -Path $destDir | Out-Null
-
-        Write-Host "Copying PCL DLLs..."
-        Get-ChildItem $vcpkgBin -Filter "pcl_*.dll" |
-          Copy-Item -Destination $destDir -Force
-
-        Write-Host "Copying dependency DLLs (Boost, FLANN, qhull, zlib, lz4, lzma, VTK, image libs)..."
-        $patterns = @("boost_*.dll", "flann_cpp*.dll", "qhull*.dll",
-                      "zlib1.dll", "lz4*.dll", "lzma*.dll", "zstd.dll", "bz2.dll", "tbb*.dll",
-                      "vtk*.dll",
-                      "libpng16.dll", "libjpeg*.dll", "jpeg*.dll", "libtiff*.dll", "tiff.dll",
-                      "freetype.dll", "libexpat.dll", "double-conversion.dll",
-                      "fmt*.dll", "pugixml.dll", "verdict.dll")
-        foreach ($pat in $patterns) {
-          Get-ChildItem $vcpkgBin -Filter $pat -ErrorAction SilentlyContinue |
-            Copy-Item -Destination $destDir -Force
-        }
-
-        # Also copy any vcpkg applocal dependencies that the CMake build placed
-        # alongside the built DLLs in bin/ (e.g. z.dll, zlib1.dll, etc.).
-        # vcpkg's VCPKG_APPLOCAL_DEPS feature copies required runtime DLLs to
-        # the target's output directory, so collecting from bin/ ensures nothing
-        # is missed even when a dependency uses a non-standard DLL name.
-        Write-Host "Copying vcpkg applocal dependencies from bin/..."
-        if (Test-Path "bin") {
-          Get-ChildItem "bin" -Filter "*.dll" |
-            Where-Object {
-              $_.Name -notlike "PclCSharp.*.dll" -and
-              $_.Name -notin @("PclCSharp.dll", "PointCloudSharpDll.dll", "PclDll.dll", "PointCloudDll.dll")
-            } |
-            Copy-Item -Destination $destDir -Force
-        }
-
-        Write-Host "`nRuntime DLLs collected in $destDir :"
-        Get-ChildItem $destDir | Sort-Object Name | Select-Object Name
       shell: pwsh
+      run: |
+        ./tools/ci/collect-runtime-dlls.ps1 `
+          -VcpkgRoot $env:VCPKG_ROOT `
+          -Triplet x64-windows `
+          -Destination depend/x64 `
+          -BinDir bin `
+          -Configuration Release `
+          -Clean
 
     - name: Upload DLL artifacts
       uses: actions/upload-artifact@v4

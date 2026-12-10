@@ -32,7 +32,7 @@
 3. 执行 `vcpkg install pcl vtk --triplet x64-windows`
 4. 使用 vcpkg toolchain 执行 CMake configure/build
 5. 执行 `dotnet build` 构建 `src/managed` 中的 SDK 风格托管库
-6. 收集运行时 DLL 到 `depend\x64`
+6. 收集运行时 DLL 到 `depend\x64`（只收集 PCL/VTK 等白名单和 applocal 依赖，并清理旧 DLL）
 
 从仓库根目录运行 `dotnet build PclCSharp.sln -c Release` 可构建托管库和 WPF 示例。运行示例前，先通过 `build.ps1` 构建原生 DLL。仓库中的示例从祖先目录定位 `PclCSharp.sln`，并使用同级 `bin` 查找原生 DLL。
 
@@ -81,7 +81,7 @@
 
 1. 原生 DLL 和 Release 的 .NET Framework 4.8 DLL 输出到根目录 `bin`。
 2. .NET 8 DLL 按目标框架输出到各托管工程的 `bin`。WPF 示例通过项目引用使用这一目标。
-3. 运行时依赖收集到 `depend\x64`。
+3. 运行时依赖收集到 `depend\x64`。收集逻辑由 `tools/ci/collect-runtime-dlls.ps1` 统一实现，本地和 CI 共用：只拷贝 PCL/VTK/Boost 等白名单 DLL 和当前 vcpkg 树中仍存在的 applocal 依赖，因此不会把共享 vcpkg 里的其他包（OpenCV、PyTorch 等）或旧构建残留的 debug DLL 带进发布包。
 
 | 文件 | 用途 |
 | --- | --- |
