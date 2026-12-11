@@ -205,36 +205,6 @@ jobs:
           --configuration Release -p:Platform=x64 --verbosity minimal
 
     # -----------------------------------------------------------------------
-    # Pack the NuGet packages (managed libraries + native wrapper DLLs)
-    # -----------------------------------------------------------------------
-    - name: Pack NuGet packages
-      shell: pwsh
-      run: |
-        $ver = '${{ steps.version.outputs.version }}'
-
-        # The packages embed the native DLLs produced by the CMake build.
-        $natives = @(
-          'bin\PclCSharp.Native.Algorithms.dll',
-          'bin\PclCSharp.Native.PointCloud.dll'
-        )
-        foreach ($native in $natives) {
-          if (-not (Test-Path $native)) { throw "Missing native binary: $native" }
-        }
-
-        New-Item -ItemType Directory -Force -Path dist/nuget | Out-Null
-        dotnet pack "src/managed/PclCSharp.PointCloud/PclCSharp.PointCloud.csproj" `
-          --configuration Release -p:Platform=x64 -p:Version=$ver `
-          --output dist/nuget --nologo
-        if ($LASTEXITCODE -ne 0) { throw 'Packing PclCSharp.PointCloud failed.' }
-
-        dotnet pack "src/managed/PclCSharp.Algorithms/PclCSharp.csproj" `
-          --configuration Release -p:Platform=x64 -p:Version=$ver `
-          --output dist/nuget --nologo
-        if ($LASTEXITCODE -ne 0) { throw 'Packing PclCSharp.Algorithms failed.' }
-
-        Get-ChildItem dist/nuget -Filter *.nupkg | Select-Object Name, Length
-
-    # -----------------------------------------------------------------------
     # Build WpfHelixDemo (self-contained, win-x64)
     # -----------------------------------------------------------------------
     - name: Publish WpfHelixDemo (self-contained)
@@ -260,6 +230,52 @@ jobs:
           -BinDir bin `
           -Configuration Release `
           -Clean
+
+    - name: Collect runtime license notices
+      shell: pwsh
+      run: |
+        ./tools/ci/collect-runtime-licenses.ps1 `
+          -VcpkgRoot $env:VCPKG_ROOT `
+          -Triplet x64-windows-release `
+          -DllDir depend/x64 `
+          -OutDir depend
+
+    # -----------------------------------------------------------------------
+    # Pack the NuGet packages (runtime DLLs + managed libraries + wrappers)
+    # -----------------------------------------------------------------------
+    - name: Pack NuGet packages
+      shell: pwsh
+      run: |
+        $ver = '${{ steps.version.outputs.version }}'
+
+        # The packages embed the native DLLs produced by the CMake build and
+        # the collected runtime payload.
+        $natives = @(
+          'bin\PclCSharp.Native.Algorithms.dll',
+          'bin\PclCSharp.Native.PointCloud.dll'
+        )
+        foreach ($native in $natives) {
+          if (-not (Test-Path $native)) { throw "Missing native binary: $native" }
+        }
+        if (-not (Test-Path 'depend\THIRD-PARTY-NOTICES.md')) {
+          throw 'Missing depend\THIRD-PARTY-NOTICES.md.'
+        }
+        if (@(Get-ChildItem 'depend\x64' -Filter *.dll -File -ErrorAction SilentlyContinue).Count -eq 0) {
+          throw 'No runtime DLLs found in depend\x64.'
+        }
+
+        New-Item -ItemType Directory -Force -Path dist/nuget | Out-Null
+        foreach ($project in @(
+            'src/managed/PclCSharp.Runtime/PclCSharp.Runtime.csproj',
+            'src/managed/PclCSharp.PointCloud/PclCSharp.PointCloud.csproj',
+            'src/managed/PclCSharp.Algorithms/PclCSharp.csproj')) {
+          dotnet pack $project `
+            --configuration Release -p:Platform=x64 -p:Version=$ver `
+            --output dist/nuget --nologo
+          if ($LASTEXITCODE -ne 0) { throw "Packing $project failed." }
+        }
+
+        Get-ChildItem dist/nuget -Filter *.nupkg | Select-Object Name, Length
 
     # -----------------------------------------------------------------------
     # Package runtime / lib / demo into zip archives
@@ -287,9 +303,9 @@ jobs:
       run: |
         $ver = '${{ steps.version.outputs.version }}'
 
-        # Publish the dependency package first so restores never see a
-        # package graph that points at a package which does not exist yet.
-        foreach ($id in @('PclCSharp.PointCloud', 'PclCSharp.Algorithms')) {
+        # Publish the runtime and dependency packages first so restores never
+        # see a package graph that points at a package which does not exist yet.
+        foreach ($id in @('PclCSharp.Runtime.win-x64', 'PclCSharp.PointCloud', 'PclCSharp.Algorithms')) {
           $package = "dist/nuget/$id.$ver.nupkg"
           if (-not (Test-Path $package)) { throw "Package not found: $package" }
           dotnet nuget push $package `

@@ -437,3 +437,6 @@ dist/
 !/samples/data/obj/
 !/samples/data/obj/*.obj
 /samples/WpfHelixDemo/publish/
+
+depend/licenses/
+depend/THIRD-PARTY-NOTICES.md

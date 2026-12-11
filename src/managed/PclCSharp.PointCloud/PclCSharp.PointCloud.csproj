@@ -7,6 +7,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Build order and package dependency: the native point cloud DLL links
+         against PCL, whose runtime DLLs ship in PclCSharp.Runtime.win-x64. -->
+    <ProjectReference Include="..\PclCSharp.Runtime\PclCSharp.Runtime.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Include="$(PclCSharpNativeBinary)" Pack="true"
           PackagePath="runtimes/win-x64/native/" Visible="false" />
     <None Include="buildTransitive\PclCSharp.PointCloud.targets" Pack="true"

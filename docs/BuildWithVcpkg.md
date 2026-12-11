@@ -32,7 +32,7 @@
 3. 执行 `vcpkg install pcl vtk --triplet x64-windows`
 4. 使用 vcpkg toolchain 执行 CMake configure/build
 5. 执行 `dotnet build` 构建 `src/managed` 中的 SDK 风格托管库
-6. 收集运行时 DLL 到 `depend\x64`（只收集 PCL/VTK 等白名单和 applocal 依赖，并清理旧 DLL）
+6. 收集运行时 DLL 到 `depend\x64`（只收集 PCL/VTK 等白名单和 applocal 依赖，并清理旧 DLL），同时生成 `depend\THIRD-PARTY-NOTICES.md` 和 `depend\licenses`
 
 从仓库根目录运行 `dotnet build PclCSharp.sln -c Release` 可构建托管库和 WPF 示例。运行示例前，先通过 `build.ps1` 构建原生 DLL。仓库中的示例从祖先目录定位 `PclCSharp.sln`，并使用同级 `bin` 查找原生 DLL。
 

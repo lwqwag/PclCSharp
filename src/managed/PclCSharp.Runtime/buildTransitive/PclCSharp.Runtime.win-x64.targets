@@ -1,0 +1,15 @@
+<Project>
+  <!--
+    Copy the PCL/VTK runtime DLLs next to the consuming application.
+
+    NuGet resolves runtimes/win-x64/native only for RID-specific builds, which
+    excludes the common RID-less case (and .NET Framework projects), so the
+    same DLLs are also copied explicitly from the targets file.
+  -->
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == ''">
+    <None Include="$(MSBuildThisFileDirectory)..\runtimes\win-x64\native\*.dll"
+          Link="%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

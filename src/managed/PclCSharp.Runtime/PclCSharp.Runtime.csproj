@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>PclCSharp.Runtime.win-x64</PackageId>
+    <Description>PCL/VTK/Boost runtime DLLs required by the PclCSharp native wrappers on Windows x64.</Description>
+    <PclCSharpRuntimeDir>$(MSBuildThisFileDirectory)..\..\..\depend</PclCSharpRuntimeDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(PclCSharpRuntimeDir)\x64\*.dll" Pack="true"
+          PackagePath="runtimes/win-x64/native/" Visible="false" />
+    <None Include="buildTransitive\PclCSharp.Runtime.win-x64.targets" Pack="true"
+          PackagePath="buildTransitive/" />
+    <None Include="$(PclCSharpRuntimeDir)\THIRD-PARTY-NOTICES.md" Pack="true"
+          PackagePath="\" Visible="false" />
+    <None Include="$(PclCSharpRuntimeDir)\licenses\*.txt" Pack="true"
+          PackagePath="licenses/" Visible="false" />
+  </ItemGroup>
+
+  <Target Name="EnsureRuntimePayloadForPack" BeforeTargets="GenerateNuspec"
+          Condition="'$(Configuration)' == 'Release'">
+    <ItemGroup>
+      <_PclCSharpRuntimeDll Include="$(PclCSharpRuntimeDir)\x64\*.dll" />
+    </ItemGroup>
+    <Error Condition="'@(_PclCSharpRuntimeDll)' == ''"
+           Text="Runtime DLLs not found under $(PclCSharpRuntimeDir)\x64. Run build.ps1 or the CI collection steps before packing." />
+    <Error Condition="!Exists('$(PclCSharpRuntimeDir)\THIRD-PARTY-NOTICES.md')"
+           Text="THIRD-PARTY-NOTICES.md not found under $(PclCSharpRuntimeDir). Run tools/ci/collect-runtime-licenses.ps1 before packing." />
+  </Target>
+</Project>

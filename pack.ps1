@@ -109,6 +109,16 @@ New-Item -ItemType Directory -Path $runtimeStage | Out-Null
 $nativeDlls | Copy-Item -Destination $runtimeStage -Force
 $runtimeDependencies | Copy-Item -Destination $runtimeStage -Force
 
+# Third-party attribution for the redistributed runtime binaries.
+$noticeFile = Join-Path $RepoRoot "depend\THIRD-PARTY-NOTICES.md"
+if (Test-Path $noticeFile) { Copy-Item $noticeFile -Destination $runtimeStage -Force }
+$licenseDir = Join-Path $RepoRoot "depend\licenses"
+if (Test-Path $licenseDir) {
+    $stageLicenses = Join-Path $runtimeStage "licenses"
+    New-Item -ItemType Directory -Force -Path $stageLicenses | Out-Null
+    Get-ChildItem $licenseDir -Filter *.txt -File | Copy-Item -Destination $stageLicenses -Force
+}
+
 Write-Host "  Files in runtime package: $((Get-ChildItem $runtimeStage).Count)"
 $runtimeZip = Join-Path $OutDir "runtime-$Version-win-x64.zip"
 New-ZipFrom $runtimeStage $runtimeZip
@@ -158,6 +168,13 @@ $nativeDlls | Copy-Item -Destination $demoStage -Force
 
 # Copy PCL/VTK/Boost runtime DLLs so the demo runs without separate installation
 $runtimeDependencies | Copy-Item -Destination $demoStage -Force
+
+if (Test-Path $noticeFile) { Copy-Item $noticeFile -Destination $demoStage -Force }
+if (Test-Path $licenseDir) {
+    $stageLicenses = Join-Path $demoStage "licenses"
+    New-Item -ItemType Directory -Force -Path $stageLicenses | Out-Null
+    Get-ChildItem $licenseDir -Filter *.txt -File | Copy-Item -Destination $stageLicenses -Force
+}
 
 Write-Host "  Files in demo package: $((Get-ChildItem $demoStage).Count)"
 $demoZip = Join-Path $OutDir "demo-$Version-win-x64.zip"

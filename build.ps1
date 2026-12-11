@@ -10,7 +10,7 @@
       3. Install required dependencies with vcpkg (pcl and vtk).
       4. Configure and build the C++ DLLs with CMake + Ninja + vcpkg toolchain.
       5. Build the SDK-style .NET wrapper libraries with dotnet.
-      6. Collect runtime DLLs into depend\x64.
+      6. Collect runtime DLLs into depend\x64 and their third-party license notices.
 
 .PARAMETER VcpkgRoot
     Path to an existing vcpkg root folder.
@@ -342,6 +342,18 @@ if (-not $SkipCollect) {
             -Clean
     } catch {
         Write-Error "Collecting runtime DLLs failed: $_"
+        exit 1
+    }
+
+    $licenseCollector = Join-Path $RepoRoot "tools\ci\collect-runtime-licenses.ps1"
+    try {
+        & $licenseCollector `
+            -VcpkgRoot $VcpkgRoot `
+            -Triplet $VcpkgTriplet `
+            -DllDir (Join-Path $RepoRoot "depend\x64") `
+            -OutDir (Join-Path $RepoRoot "depend")
+    } catch {
+        Write-Error "Collecting runtime license notices failed: $_"
         exit 1
     }
 } else {
