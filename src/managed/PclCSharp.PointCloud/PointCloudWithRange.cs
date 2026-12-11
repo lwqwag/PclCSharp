@@ -32,11 +32,27 @@ namespace PointCloudSharp
         [DllImport(PointCloudNative.Library, EntryPoint = "resizePointWithRange", ExactSpelling = true)]
         public static extern void ResizePoints(IntPtr cloud, int size);
 
+        [DllImport(PointCloudNative.Library, EntryPoint = "loadPointWithRange", ExactSpelling = true)]
+        public static extern int LoadFile([MarshalAs(UnmanagedType.LPStr)] string path, IntPtr cloud);
+
+        [DllImport(PointCloudNative.Library, EntryPoint = "savePointWithRange", ExactSpelling = true)]
+        public static extern int SaveFile([MarshalAs(UnmanagedType.LPStr)] string path, IntPtr cloud, int binary);
+
         private readonly NativeSafeHandle _handle;
 
         public PointCloudWithRange()
         {
             _handle = new NativeSafeHandle(CreatePointCloud(), DeletePointCloud);
+        }
+
+        public PointCloudWithRange(string path)
+        {
+            _handle = new NativeSafeHandle(CreatePointCloud(), DeletePointCloud);
+            if (LoadFile(path, Handle) != 0)
+            {
+                _handle.Dispose();
+                throw new System.IO.IOException("Failed to load the point cloud: " + path);
+            }
         }
 
         ~PointCloudWithRange()
@@ -82,6 +98,12 @@ namespace PointCloudSharp
         public void Resize(int size)
         {
             ResizePoints(Handle, size);
+        }
+
+        public void Save(string path, bool binary = true)
+        {
+            if (SaveFile(path, Handle, binary ? 1 : 0) != 0)
+                throw new System.IO.IOException("Failed to save the point cloud: " + path);
         }
 
         public void Dispose()

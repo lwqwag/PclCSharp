@@ -628,3 +628,31 @@ PT_HEAD void PT_CALL resizePointWithRange(pcl::PointCloud<pcl::PointWithRange>* 
     cloud->points.resize(static_cast<std::size_t>(size));
     refreshSize(cloud);
 }
+
+/* ---------------------------- PointWithRange IO ---------------------------- */
+
+PT_HEAD int PT_CALL loadPointWithRange(const char* path, pcl::PointCloud<pcl::PointWithRange>* cloud)
+{
+    if (path == nullptr || cloud == nullptr)
+        return -1;
+    const std::string file(path);
+    const int result = endsWith(file, ".ply")
+        ? pcl::io::loadPLYFile<pcl::PointWithRange>(file, *cloud)
+        : pcl::io::loadPCDFile<pcl::PointWithRange>(file, *cloud);
+    return result == 0 ? 0 : -1;
+}
+
+PT_HEAD int PT_CALL savePointWithRange(const char* path, pcl::PointCloud<pcl::PointWithRange>* cloud, int binary)
+{
+    if (path == nullptr || cloud == nullptr)
+        return -1;
+    const std::string file(path);
+    if (endsWith(file, ".ply"))
+    {
+        const int result = binary != 0
+            ? pcl::io::savePLYFileBinary(file, *cloud)
+            : pcl::io::savePLYFileASCII(file, *cloud);
+        return result == 0 ? 0 : -1;
+    }
+    return pcl::io::savePCDFile(file, *cloud, binary != 0) == 0 ? 0 : -1;
+}

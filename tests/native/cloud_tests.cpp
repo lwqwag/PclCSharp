@@ -23,6 +23,13 @@ extern "C" __declspec(dllimport) void __stdcall pushXyzI(void* cloud, double x, 
 extern "C" __declspec(dllimport) void __stdcall getXyzI(void* cloud, int index, double* values);
 extern "C" __declspec(dllimport) int __stdcall concatenateXyzI(const void* first, const void* second, void* output);
 extern "C" __declspec(dllimport) int __stdcall loadPcdFile(char* path, pcl::PointCloud<pcl::PointXYZ>* cloud);
+extern "C" __declspec(dllimport) void* __stdcall createPointWithRange();
+extern "C" __declspec(dllimport) void __stdcall deletePointWithRange(void* cloud);
+extern "C" __declspec(dllimport) int __stdcall countPointWithRange(void* cloud);
+extern "C" __declspec(dllimport) void __stdcall pushPointWithRange(void* cloud, double x, double y, double z, double range);
+extern "C" __declspec(dllimport) void __stdcall getPointWithRange(void* cloud, int index, double* values);
+extern "C" __declspec(dllimport) int __stdcall savePointWithRange(const char* path, void* cloud, int binary);
+extern "C" __declspec(dllimport) int __stdcall loadPointWithRange(const char* path, void* cloud);
 
 namespace
 {
@@ -888,6 +895,38 @@ namespace
         rangeImageDestroy(image);
     }
 
+
+    void pointWithRange()
+    {
+        namespace fs = std::filesystem;
+        const fs::path pcd = fs::temp_directory_path() / "pclcsharp_range.pcd";
+        const fs::path ply = fs::temp_directory_path() / "pclcsharp_range.ply";
+
+        void* cloud = createPointWithRange();
+        require(cloud != nullptr, "Failed to create PointWithRange cloud");
+        pushPointWithRange(cloud, 1.0, 2.0, 3.0, 4.5);
+        pushPointWithRange(cloud, 5.0, 6.0, 7.0, 8.5);
+
+        require(savePointWithRange(pcd.string().c_str(), cloud, 0) == 0, "Failed to save PointWithRange PCD");
+        void* loaded = createPointWithRange();
+        require(loadPointWithRange(pcd.string().c_str(), loaded) == 0, "Failed to load PointWithRange PCD");
+        require(countPointWithRange(loaded) == 2, "PointWithRange PCD lost points");
+        double values[4] = {};
+        getPointWithRange(loaded, 1, values);
+        require(near(values[0], 5.0) && near(values[3], 8.5), "PointWithRange PCD lost fields");
+
+        require(savePointWithRange(ply.string().c_str(), cloud, 1) == 0, "Failed to save PointWithRange PLY");
+        require(loadPointWithRange(ply.string().c_str(), loaded) == 0, "Failed to load PointWithRange PLY");
+        getPointWithRange(loaded, 0, values);
+        require(near(values[0], 1.0) && near(values[3], 4.5), "PointWithRange PLY lost fields");
+
+        deletePointWithRange(loaded);
+        deletePointWithRange(cloud);
+        std::error_code error;
+        fs::remove(pcd, error);
+        fs::remove(ply, error);
+    }
+
     struct TestCase
     {
         std::string_view name;
@@ -916,6 +955,7 @@ namespace
         { "uniform_sampling", uniformSampling },
         { "grouping", grouping },
         { "range_image", rangeImage },
+        { "point_with_range", pointWithRange },
         { "typed_filters", typedFilters },
         { "typed_point_clouds", typedPointClouds },
         { "invalid_input", invalidInput },
