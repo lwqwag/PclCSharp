@@ -56,6 +56,30 @@ PCL_CSHARP_EXPORT int __stdcall geometricConsistencyGrouping(
     int* cluster_query, int* cluster_match, float* cluster_distances, int correspondence_capacity,
     float* transforms, int transform_capacity);
 
+PCL_CSHARP_EXPORT void* __stdcall ismTrainerCreate();
+PCL_CSHARP_EXPORT void __stdcall ismTrainerDestroy(void* trainer);
+PCL_CSHARP_EXPORT int __stdcall ismTrainerAdd(
+    void* trainer, const pcl_csharp::Cloud* cloud, const void* normals, int class_id);
+PCL_CSHARP_EXPORT int __stdcall ismTrainerSetParameters(
+    void* trainer, double sampling_size, double feature_radius, int number_of_clusters);
+PCL_CSHARP_EXPORT void* __stdcall ismTrainerTrain(void* trainer);
+PCL_CSHARP_EXPORT void* __stdcall ismModelLoad(const char* path);
+PCL_CSHARP_EXPORT int __stdcall ismModelSave(void* model, const char* path);
+PCL_CSHARP_EXPORT void __stdcall ismModelDestroy(void* model);
+PCL_CSHARP_EXPORT int __stdcall ismModelNumberOfClasses(void* model);
+PCL_CSHARP_EXPORT int __stdcall ismModelNumberOfVisualWords(void* model);
+PCL_CSHARP_EXPORT int __stdcall ismModelNumberOfClusters(void* model);
+PCL_CSHARP_EXPORT int __stdcall ismModelDescriptorDimension(void* model);
+PCL_CSHARP_EXPORT void* __stdcall ismClassify(
+    void* model, const pcl_csharp::Cloud* cloud, const void* normals,
+    int class_of_interest, double feature_radius);
+PCL_CSHARP_EXPORT void __stdcall ismVoteDestroy(void* votes);
+PCL_CSHARP_EXPORT int __stdcall ismVoteCount(void* votes);
+PCL_CSHARP_EXPORT int __stdcall ismVoteFindPeaks(
+    void* votes, int class_id, double radius, double sigma, float* output, int capacity);
+PCL_CSHARP_EXPORT double __stdcall ismVoteDensity(
+    void* votes, double x, double y, double z, double sigma);
+
 PCL_CSHARP_EXPORT int __stdcall cloudUniformSampling(
     const pcl_csharp::Cloud* input, double radius, pcl_csharp::Cloud* output);
 PCL_CSHARP_EXPORT int __stdcall cloudUniformSamplingIndices(

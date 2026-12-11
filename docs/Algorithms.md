@@ -9,6 +9,7 @@
 | 特征 | `Features.EstimateNormals`（含 `indices` 重载）、`EstimateNormalsIntegral`、`ComputeFpfh`、`ComputePfh`、`ComputeBoardReferenceFrames`、`ComputeShot352` | 法线/曲率（全量、索引子集、积分图）、FPFH（33）、PFH（125）、BOARD 参考系、SHOT（352）。 |
 | 关键点 | `Keypoints.DetectIss`、`Keypoints.UniformSampling` / `UniformSamplingIndices` | ISS 关键点，或 PCL UniformSampling 的采样点云/索引。 |
 | 识别 | `Correspondence`、`Recognition.GeometricConsistencyGrouping`、`Recognition.Hough3DGrouping` | 按对应关系聚类，返回 `Correspondence[][]` 和每个聚类的 4×4 变换。 |
+| ISM | `Histogram153`、`IsmModel`、`IsmVoteList`、`ImplicitShapeModel.Train` / `Classify` | PCL Implicit Shape Model 训练、模型持久化、投票与峰值查询。 |
 | 配准 | `Registration.IterativeClosestPoint`、`GeneralizedIterativeClosestPoint`、`NormalDistributionsTransform` | 写入配准后的源点云，返回收敛状态、适配分数和行优先的源到目标 4×4 矩阵。 |
 | 分割 | `Segmentation.ExtractGroundIndices` | 使用渐进形态学滤波返回地面点的零基索引。 |
 | 模型拟合 | `SampleConsensus.FitModel` | 使用 RANSAC 拟合平面、直线或球面，返回系数和内点索引。 |
@@ -154,6 +155,30 @@ GroupingResult result = Recognition.GeometricConsistencyGrouping(
 - `Transformations`：每个聚类的行优先 4×4 变换
 
 `Hough3DGrouping` 额外需要模型/场景法线，内部会计算 BOARD 参考系；对退化或对应关系不足的输入可能返回 0 个聚类。
+
+## Implicit Shape Model
+
+```csharp
+using (var model = ImplicitShapeModel.Train(
+    trainingClouds, trainingNormals, trainingClasses,
+    samplingSize: 0.03, featureRadius: 0.05, numberOfClusters: 10))
+{
+    model.Save("model.ism");
+
+    using (var loaded = IsmModel.Load("model.ism"))
+    using (var votes = ImplicitShapeModel.Classify(loaded, scene, sceneNormals, classOfInterest: 0, featureRadius: 0.05))
+    {
+        Console.WriteLine(votes.VoteCount);
+        IsmPeak[] peaks = votes.FindStrongestPeaks(classOfInterest: 0, radius: 0.1, sigma: 0.05);
+    }
+}
+```
+
+`Histogram153` 是 153 bin 的托管容器；ISM 内部使用 `pcl::SpinImageEstimation<PointXYZ, Normal, Histogram<153>>` 作为特征估计器。训练数据、法线和类别必须一一对应；类别编号必须从 0 开始连续。
+
+`IsmModel` 支持 `Save` / `Load` 及 `NumberOfClasses` / `NumberOfVisualWords` / `NumberOfClusters` / `DescriptorDimension`。`IsmVoteList` 提供 `VoteCount`、`FindStrongestPeaks` 和 `GetDensityAtPoint`。
+
+ISM 训练对采样尺寸、特征半径和聚类数敏感；训练失败时 `Train` 抛 `InvalidOperationException`，应检查训练样本数量/分布和参数。该接口目前只支持 `PointCloudXYZ` + `PointCloudNormal`。
 
 ## 拟合系数与索引
 
