@@ -11,7 +11,7 @@
 | 分割 | `Segmentation.ExtractGroundIndices` | 使用渐进形态学滤波返回地面点的零基索引。 |
 | 模型拟合 | `SampleConsensus.FitModel` | 使用 RANSAC 拟合平面、直线或球面，返回系数和内点索引。 |
 | 曲面 | `Surface.MovingLeastSquares`、`ConvexHull`、`ConcaveHull` | 写入平滑后的点，或写入凸包、凹包的顶点并返回指向这些顶点的多边形索引。 |
-| 变换与拼接 | `Transforms.Apply`、`PointClouds.Concatenate` | 行优先 4×4 变换；把两个 XYZ 点云按顺序拼接到输出点云。 |
+| 变换与拼接 | `Transforms.Apply`、`PointClouds.Concatenate` | 行优先 4×4 变换；按顺序拼接两个点云，XYZ 及带字段类型重载保留各自字段。 |
 | 搜索索引 | `KdTreeIndex`、`OctreeIndex`、`OctreeSearch.VoxelSearch` | 构建一次索引后复用 KNN/半径查询；`OctreeIndex` 还支持体素内搜索。 |
 | 离群点 | `Filter.StatisticalOutlierRemoval`、`RadiusOutlierRemoval` | 支持 `negative`，把被剔除的点写入输出。 |
 | 有序点云 | `PointCloudXYZ.Width` / `Height`（可写）、`SetSize`、`ResizeOrganized`、`IsDense`、`GetIndex` | 构造并访问 `Width × Height` 的有序点云。 |
@@ -83,6 +83,8 @@ using (var octree = new OctreeIndex(merged, resolution: 0.05))
 ```
 
 `KdTreeIndex` / `OctreeIndex` 在构造时复制点云并建立索引，可重复查询；销毁索引不会影响原有点云。`OctreeIndex.VoxelSearch` 返回与查询点同一体素的点索引。
+
+`PointClouds.Concatenate` 还提供 `PointCloudXYZI`、`PointCloudXYZRGB`、`PointCloudXYZRGBA`、`PointCloudNormal`、`PointCloudPointNormal` 重载；这些重载按点类型复制，intensity、颜色、法线等字段不会丢失。
 
 ## 有序点云与离群点
 

@@ -494,3 +494,64 @@ PT_HEAD int PT_CALL savePointNormal(const char* path, pcl::PointCloud<pcl::Point
     }
     return pcl::io::savePCDFile(file, *cloud, binary != 0) == 0 ? 0 : -1;
 }
+
+/* ---------------------------- Field-preserving concatenation ---------------------------- */
+
+namespace
+{
+    template <typename CloudT>
+    int concatenateTyped(const CloudT* first, const CloudT* second, CloudT* output)
+    {
+        if (first == nullptr || second == nullptr || output == nullptr)
+            return -1;
+
+        output->points.clear();
+        output->points.reserve(first->size() + second->size());
+        output->points.insert(output->points.end(), first->points.begin(), first->points.end());
+        output->points.insert(output->points.end(), second->points.begin(), second->points.end());
+        output->width = static_cast<std::uint32_t>(output->size());
+        output->height = output->empty() ? 0 : 1;
+        output->is_dense = first->is_dense && second->is_dense;
+        return 0;
+    }
+}
+
+PT_HEAD int PT_CALL concatenateXyzI(
+    const pcl::PointCloud<pcl::PointXYZI>* first,
+    const pcl::PointCloud<pcl::PointXYZI>* second,
+    pcl::PointCloud<pcl::PointXYZI>* output)
+{
+    return concatenateTyped(first, second, output);
+}
+
+PT_HEAD int PT_CALL concatenateXyzRgb(
+    const pcl::PointCloud<pcl::PointXYZRGB>* first,
+    const pcl::PointCloud<pcl::PointXYZRGB>* second,
+    pcl::PointCloud<pcl::PointXYZRGB>* output)
+{
+    return concatenateTyped(first, second, output);
+}
+
+PT_HEAD int PT_CALL concatenateXyzRgba(
+    const pcl::PointCloud<pcl::PointXYZRGBA>* first,
+    const pcl::PointCloud<pcl::PointXYZRGBA>* second,
+    pcl::PointCloud<pcl::PointXYZRGBA>* output)
+{
+    return concatenateTyped(first, second, output);
+}
+
+PT_HEAD int PT_CALL concatenateNormal(
+    const pcl::PointCloud<pcl::Normal>* first,
+    const pcl::PointCloud<pcl::Normal>* second,
+    pcl::PointCloud<pcl::Normal>* output)
+{
+    return concatenateTyped(first, second, output);
+}
+
+PT_HEAD int PT_CALL concatenatePointNormal(
+    const pcl::PointCloud<pcl::PointNormal>* first,
+    const pcl::PointCloud<pcl::PointNormal>* second,
+    pcl::PointCloud<pcl::PointNormal>* output)
+{
+    return concatenateTyped(first, second, output);
+}
