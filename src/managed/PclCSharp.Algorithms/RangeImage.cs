@@ -262,6 +262,26 @@ namespace PclCSharp
         }
     }
 
+    /// <summary>PCL RangeImageVisualizer; opens a native VTK window and blocks until it is closed.</summary>
+    public static class RangeImageVisualizer
+    {
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+        private static extern int rangeImageVisualizerShow(
+            NativeSafeHandle rangeImage, double minValue, double maxValue, int grayscale,
+            [MarshalAs(UnmanagedType.LPStr)] string title);
+
+        public static void Show(
+            RangeImage range, float minValue = float.NegativeInfinity,
+            float maxValue = float.PositiveInfinity, bool grayscale = false,
+            string title = "Range Image")
+        {
+            if (range == null) throw new ArgumentNullException(nameof(range));
+            if (rangeImageVisualizerShow(
+                range.Handle, minValue, maxValue, grayscale ? 1 : 0, title) != 0)
+                throw new InvalidOperationException("Range image visualization failed.");
+        }
+    }
+
     /// <summary>PCL Narf36 feature: position, attitude and 36 descriptor bins.</summary>
     public readonly struct Narf36
     {

@@ -29,7 +29,7 @@
 
 1. 激活 MSVC x64 环境
 2. 自动解析或拉取 vcpkg（优先参数、环境变量和常见路径）
-3. 执行 `vcpkg install pcl vtk --triplet x64-windows`
+3. 执行 `vcpkg install "pcl[visualization]" --triplet x64-windows`
 4. 使用 vcpkg toolchain 执行 CMake configure/build
 5. 执行 `dotnet build` 构建 `src/managed` 中的 SDK 风格托管库
 6. 收集运行时 DLL 到 `depend\x64`（只收集 PCL/VTK 等白名单和 applocal 依赖，并清理旧 DLL），同时生成 `depend\THIRD-PARTY-NOTICES.md` 和 `depend\licenses`
@@ -53,6 +53,8 @@
 ### 只安装 Release 依赖（CI 使用的 triplet）
 
 CI 使用自定义 triplet `x64-windows-release`（定义在 `tools/vcpkg/triplets/x64-windows-release.cmake`），只编译依赖的 Release 版本，跳过 Debug。VTK 的 Debug 构建既慢又在 GitHub runner 上不稳定，因此 CI 不再构建它。
+
+PCL 的 `visualization` feature 会启用 `pcl_visualization` 和 VTK OpenGL/Rendering 模块，用于 `RangeImageVisualizer`。它显著增加 VTK 构建时间和运行时 DLL 体积；CI 缓存键也已包含 `pcl-visualization`，避免复用不含该 feature 的旧缓存。
 
 本地也可以使用同一套依赖：
 

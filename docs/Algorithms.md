@@ -215,7 +215,14 @@ Narf36[] descriptors = NarfDescriptor.Compute(range, keypoints, supportSize: 0.5
 
 `NarfKeypoint` 返回 RangeImage 的像素索引；`NarfDescriptor` 接受这些索引并返回 `Narf36[]`。对平面或退化输入，关键点可能为 0，这是正常结果。
 
-**限制**：当前 PCL 构建没有 `pcl_visualization`，因此没有 `RangeImageVisualizer`；`RangeImage` 不提供保存/加载；`PointCloudWithRange` 已支持 PCD/PLY 读写（round-trip 保留 `range` 字段）。
+```csharp
+// 打开原生 VTK 窗口；阻塞到窗口关闭（按 q 关闭）
+RangeImageVisualizer.Show(range, minValue: 0, maxValue: 10, grayscale: false, title: "Range Image");
+```
+
+`RangeImageVisualizer.Show` 依赖构建时启用的 PCL `visualization` 模块。它是独立的原生 VTK 窗口，不能直接嵌入 WPF；WPF 内嵌显示仍建议用 HelixToolkit 或导出图像。
+
+**限制**：`RangeImage` 不提供保存/加载；`PointCloudWithRange` 已支持 PCD/PLY 读写（round-trip 保留 `range` 字段）。`PCLVisualizer` / `CloudViewer` 仍未封装。
 
 ## 拟合系数与索引
 

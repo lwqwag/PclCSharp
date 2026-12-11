@@ -85,7 +85,7 @@ jobs:
       uses: actions/cache@v4
       with:
         path: C:\vcpkg\installed
-        key: vcpkg-installed-${{ runner.os }}-${{ env.VCPKG_COMMIT }}-pcl-vtk-x64-windows-release
+        key: vcpkg-installed-${{ runner.os }}-${{ env.VCPKG_COMMIT }}-pcl-visualization-x64-windows-release
         restore-keys: |
           vcpkg-installed-${{ runner.os }}-${{ env.VCPKG_COMMIT }}-
 
@@ -140,7 +140,7 @@ jobs:
         # for the Release-only triplet. On a cold runner this compiles everything
         # from source; later runs restore pre-built binaries from the GitHub
         # Actions binary cache above.
-        & "$env:VCPKG_ROOT\vcpkg.exe" install "pcl[vtk]:x64-windows-release" `
+        & "$env:VCPKG_ROOT\vcpkg.exe" install "pcl[visualization]:x64-windows-release" `
             "--overlay-triplets=$env:GITHUB_WORKSPACE/tools/vcpkg/triplets" `
             --no-print-usage `
             --clean-buildtrees-after-build `

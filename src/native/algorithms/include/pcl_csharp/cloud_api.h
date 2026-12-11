@@ -74,6 +74,9 @@ PCL_CSHARP_EXPORT int __stdcall narfDescriptors(
     void* range_image, const int* indices, int count, double support_size,
     int rotation_invariant, float* output, int capacity);
 
+PCL_CSHARP_EXPORT int __stdcall rangeImageVisualizerShow(
+    void* range_image, double min_value, double max_value, int grayscale, const char* title);
+
 PCL_CSHARP_EXPORT int __stdcall rangeImageGetPoint(
     void* range_image, int x, int y, double* output);
 

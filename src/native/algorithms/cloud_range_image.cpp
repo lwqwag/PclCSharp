@@ -4,6 +4,7 @@
 #include <pcl/features/range_image_border_extractor.h>
 #include <pcl/keypoints/narf_keypoint.h>
 #include <pcl/range_image/range_image.h>
+#include <pcl/visualization/range_image_visualizer.h>
 
 #include <Eigen/Geometry>
 
@@ -205,6 +206,27 @@ PCL_CSHARP_EXPORT int __stdcall narfDescriptors(
             output = std::copy_n(item.descriptor, 36, output);
         }
         return static_cast<int>(descriptors.size());
+    }
+    catch (...)
+    {
+        return algorithm_failed;
+    }
+}
+
+PCL_CSHARP_EXPORT int __stdcall rangeImageVisualizerShow(
+    void* rangeImage, double minValue, double maxValue, int grayscale, const char* title)
+{
+    auto* handle = static_cast<RangeImageHandle*>(rangeImage);
+    if (!handle || !std::isfinite(minValue) || !std::isfinite(maxValue) || minValue > maxValue)
+        return invalid_argument;
+
+    try
+    {
+        pcl::visualization::RangeImageVisualizer viewer(title ? title : "Range Image");
+        viewer.showRangeImage(
+            handle->image, static_cast<float>(minValue), static_cast<float>(maxValue), grayscale != 0);
+        viewer.spin();
+        return 0;
     }
     catch (...)
     {

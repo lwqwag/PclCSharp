@@ -16,7 +16,7 @@ PclCSharp 是 [PCL（Point Cloud Library）](https://pointclouds.org/) 的 .NET 
 | 模块 | 能力 |
 | --- | --- |
 | 点云类型 | `PointCloudXYZ`、`PointCloudXYZI`、`PointCloudXYZRGB`、`PointCloudXYZRGBA`、`PointCloudNormal`、`PointCloudPointNormal`、`PointCloudWithRange`（PCD/PLY 保留 range）、`PointIndices`；`Narf36` 值类型 |
-| 深度图 | `RangeImage.FromPointCloud`、`Width`/`Height`、`GetRanges`、`GetPoint`；`RangeImageBorderExtractor`、`NarfKeypoint`、`NarfDescriptor` |
+| 深度图 | `RangeImage.FromPointCloud`、`Width`/`Height`、`GetRanges`、`GetPoint`；`RangeImageBorderExtractor`、`NarfKeypoint`、`NarfDescriptor`；`RangeImageVisualizer`（原生 VTK 窗口） |
 | 文件读写 | PCD/PLY/TXT 点云读取，PCD/PLY 点云保存；OBJ/PLY/STL 网格读写；`PcdFields` 读取、添加、修改、删除 PCD 任意字段并写回（intensity、rgb、法线、自定义字段） |
 | 滤波 | 非有限点移除、CropBox、随机采样、索引提取、平面投影；均匀/体素/近似体素下采样；直通、统计/半径离群点（支持 negative）、Sigma 滤波；XYZI/RGB/RGBA/PointNormal 提供保留字段的体素/统计/半径/直通/CropBox 重载；XYZI 还支持双边滤波；条件滤波 `PointCondition` + `Filter.ConditionalRemoval` |
 | 特征与关键点 | 法线（全量、索引子集、积分图有序点云）、FPFH（33）、PFH（125）、SHOT（352）、BOARD 局部参考系；ISS、UniformSampling 关键点 |
@@ -25,7 +25,7 @@ PclCSharp 是 [PCL（Point Cloud Library）](https://pointclouds.org/) 的 .NET 
 | 分割与拟合 | 地面提取、区域生长、欧氏聚类；平面/直线/球面 RANSAC |
 | 曲面 | MLS 平滑、凸包、凹包 |
 | 几何操作 | 4×4 刚体变换、点云拼接（XYZ 及带字段类型，保留字段）、有序点云、可复用 KdTree/Octree 索引、体素搜索 |
-| 可视化 | WPF + HelixToolkit 示例（`samples/WpfHelixDemo`），不依赖 PCLVisualizer |
+| 可视化 | WPF + HelixToolkit 示例（`samples/WpfHelixDemo`）；`RangeImageVisualizer`（PCL visualization，原生 VTK 窗口） |
 
 NuGet 包结构：
 
@@ -137,7 +137,8 @@ ctest --test-dir build -C Release --output-on-failure -L native
 ## 已知限制
 
 - 仅支持 Windows x64；没有 Linux/macOS 构建。
-- PCL 的 `visualization` 模块、OpenNI 采集器和 `on_nurbs` 未包含在当前构建中，因此没有 `PCLVisualizer` / `CloudViewer` / grabber / NURBS 接口；可视化使用 WPF + HelixToolkit。
+- PCL `visualization` 模块现已构建，但只封装了 `RangeImageVisualizer`；`PCLVisualizer` / `CloudViewer` 仍未提供托管接口。`RangeImageVisualizer.Show` 会打开独立的原生 VTK 窗口并阻塞到窗口关闭，不能直接嵌入 WPF 界面。
+- OpenNI 采集器和 `on_nurbs` 仍未包含在当前构建中。
 - 条件滤波的可用字段由 PCL 点类型注册字段决定（如 x/y/z、intensity、法线字段）；RGB/RGBA 的 r/g/b/a 不是独立字段，不能直接按通道比较。
 - `Filter.ConditionalRemoval` 没有 `negative` 参数（PCL `ConditionalRemoval` 不提供），可通过条件组合表达筛选逻辑。
 - 高层算法入口仍以 `PointCloudXYZ` 为主；`XYZI` / `RGB` / `RGBA` / `PointNormal` 额外提供保留字段的常用滤波重载，其他算法需要先转换。`PointCloudNormal` 没有 XYZ 坐标，不能做几何滤波。

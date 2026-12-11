@@ -242,7 +242,7 @@ if ($VcpkgOverlayTriplets) { Write-Host "  overlay    = $VcpkgOverlayTriplets" }
 # ---------------------------------------------------------------------------
 if (-not $SkipInstallDeps) {
     Write-Step "Installing dependencies via vcpkg"
-    $installArgs = @("install", "pcl", "vtk", "--triplet", $VcpkgTriplet)
+    $installArgs = @("install", "pcl[visualization]", "--triplet", $VcpkgTriplet)
     if ($VcpkgOverlayTriplets) { $installArgs += "--overlay-triplets=$VcpkgOverlayTriplets" }
     & $vcpkg.Exe @installArgs
     if ($LASTEXITCODE -ne 0) {

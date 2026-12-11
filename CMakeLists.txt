@@ -39,7 +39,7 @@ if(NOT DEFINED PCL_DIR AND DEFINED PCL_ROOT)
 endif()
 
 find_package(PCL REQUIRED COMPONENTS common io filters kdtree search
-             segmentation sample_consensus surface features keypoints registration)
+             segmentation sample_consensus surface features keypoints registration visualization)
 
 add_subdirectory(src/native/algorithms)
 add_subdirectory(src/native/pointcloud)
