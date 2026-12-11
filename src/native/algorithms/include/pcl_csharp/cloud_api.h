@@ -220,6 +220,13 @@ PCL_CSHARP_EXPORT int __stdcall meshSave(void* handle, const char* path, int bin
 PCL_CSHARP_EXPORT int __stdcall meshVertexCount(void* handle);
 PCL_CSHARP_EXPORT int __stdcall meshCopyVertices(void* handle, float* xyz, int capacity);
 PCL_CSHARP_EXPORT int __stdcall meshCopyVerticesToCloud(void* handle, pcl::PointCloud<pcl::PointXYZ>* output);
+PCL_CSHARP_EXPORT void* __stdcall meshGreedyProjection(
+    const pcl::PointCloud<pcl::PointXYZ>* input,
+    const pcl::PointCloud<pcl::Normal>* normals,
+    double search_radius, double mu, int max_neighbors,
+    double max_surface_angle, double min_angle, double max_angle,
+    int normal_consistency);
+
 PCL_CSHARP_EXPORT int __stdcall meshPolygonCount(void* handle);
 PCL_CSHARP_EXPORT int __stdcall meshPolygonSize(void* handle, int index);
 PCL_CSHARP_EXPORT int __stdcall meshCopyPolygon(void* handle, int index, int* indices, int capacity);

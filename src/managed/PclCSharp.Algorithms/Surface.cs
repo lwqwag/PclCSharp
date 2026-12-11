@@ -49,6 +49,43 @@ namespace PclCSharp
         }
 
         /// <summary>Smooths an XYZ point cloud by projecting points onto local fitted surfaces.</summary>
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+        private static extern IntPtr meshGreedyProjection(
+            IntPtr input, IntPtr normals, double searchRadius, double mu, int maxNeighbors,
+            double maxSurfaceAngle, double minAngle, double maxAngle, int normalConsistency);
+
+        public static PolygonMesh GreedyProjectionTriangulation(
+            PointCloudXYZ input, PointCloudNormal normals,
+            double searchRadius, double mu = 2.5, int maxNearestNeighbors = 100,
+            double maximumSurfaceAngle = Math.PI / 4.0,
+            double minimumAngle = Math.PI / 18.0,
+            double maximumAngle = 2.0 * Math.PI / 3.0,
+            bool normalConsistency = true)
+        {
+            if (input == null) throw new ArgumentNullException(nameof(input));
+            if (normals == null) throw new ArgumentNullException(nameof(normals));
+            if (input.Size != normals.Size)
+                throw new ArgumentException("The normals must match the input cloud.", nameof(normals));
+            if (!(searchRadius > 0) || double.IsInfinity(searchRadius))
+                throw new ArgumentOutOfRangeException(nameof(searchRadius));
+            if (!(mu > 0) || double.IsInfinity(mu))
+                throw new ArgumentOutOfRangeException(nameof(mu));
+            if (maxNearestNeighbors <= 0)
+                throw new ArgumentOutOfRangeException(nameof(maxNearestNeighbors));
+            if (!(maximumSurfaceAngle > 0) || !(minimumAngle >= 0) || !(maximumAngle > minimumAngle))
+                throw new ArgumentOutOfRangeException(nameof(maximumSurfaceAngle));
+
+            var handle = meshGreedyProjection(
+                input.PointCloudXYZPointer, normals.PointCloudNormalPointer,
+                searchRadius, mu, maxNearestNeighbors, maximumSurfaceAngle,
+                minimumAngle, maximumAngle, normalConsistency ? 1 : 0);
+            GC.KeepAlive(input);
+            GC.KeepAlive(normals);
+            if (handle == IntPtr.Zero)
+                throw new InvalidOperationException("Greedy projection triangulation failed.");
+            return new PolygonMesh(handle);
+        }
+
         public static void MovingLeastSquares(PointCloudXYZ input, PointCloudXYZ output, double radius,
             int polynomialOrder = 2)
         {

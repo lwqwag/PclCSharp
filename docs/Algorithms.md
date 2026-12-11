@@ -245,6 +245,25 @@ Console.WriteLine($"{PclInfo.Major}.{PclInfo.Minor}.{PclInfo.Revision}");
 
 `PclInfo` 读取原生库编译时写入的 `PCL_VERSION_PRETTY` / `PCL_MAJOR_VERSION` / `PCL_MINOR_VERSION` / `PCL_REVISION_VERSION` / `PCL_VERSION`，与 NuGet 包版本无关。
 
+## 三角网格重建
+
+```csharp
+using (var mesh = Surface.GreedyProjectionTriangulation(
+    cloud, normals,
+    searchRadius: 0.2,
+    mu: 2.5,
+    maxNearestNeighbors: 100,
+    maximumSurfaceAngle: Math.PI / 4,
+    minimumAngle: Math.PI / 18,
+    maximumAngle: 2 * Math.PI / 3,
+    normalConsistency: true))
+{
+    mesh.Save("mesh.ply");
+}
+```
+
+`GreedyProjectionTriangulation` 要求 `normals.Size == cloud.Size`，内部把点/法线合成 `pcl::PointNormal` 后调用 PCL `GreedyProjectionTriangulation`，返回 `PolygonMesh`。默认参数与 PCL 官方 GP3 示例一致；搜索半径必须按数据尺度设置。
+
 ## 拟合系数与索引
 
 - 平面系数为 `[a, b, c, d]`，对应 `ax + by + cz + d = 0`。

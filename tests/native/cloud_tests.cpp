@@ -1041,6 +1041,40 @@ namespace
         require(cloudPclVersionNumber() > 0, "PCL numeric version is invalid");
     }
 
+
+    void meshReconstruction()
+    {
+        Cloud cloud;
+        for (int x = 0; x < 21; ++x)
+            for (int y = 0; y < 21; ++y)
+                cloud.emplace_back(x * 0.05f, y * 0.05f, 0.0f);
+
+        std::vector<float> normalValues(cloud.size() * 4);
+        require(cloudEstimateNormals(&cloud, 0.2, normalValues.data(), static_cast<int>(cloud.size())) == 0,
+            "Failed to estimate mesh normals");
+
+        pcl::PointCloud<pcl::Normal> normals;
+        for (std::size_t i = 0; i < cloud.size(); ++i)
+        {
+            pcl::Normal normal;
+            normal.normal_x = normalValues[i * 4];
+            normal.normal_y = normalValues[i * 4 + 1];
+            normal.normal_z = normalValues[i * 4 + 2];
+            normal.curvature = normalValues[i * 4 + 3];
+            normals.push_back(normal);
+        }
+
+        void* mesh = meshGreedyProjection(
+            &cloud, &normals, 0.2, 2.5, 100,
+            3.14159265358979323846 / 4.0,
+            3.14159265358979323846 / 18.0,
+            2.0 * 3.14159265358979323846 / 3.0, 1);
+        require(mesh != nullptr, "Greedy projection triangulation failed");
+        require(meshVertexCount(mesh) > 0, "Greedy projection produced no vertices");
+        require(meshPolygonCount(mesh) > 0, "Greedy projection produced no polygons");
+        meshDestroy(mesh);
+    }
+
     struct TestCase
     {
         std::string_view name;
@@ -1073,6 +1107,7 @@ namespace
         { "narf", narf },
         { "ism", ism },
         { "version", version },
+        { "mesh_reconstruction", meshReconstruction },
         { "typed_filters", typedFilters },
         { "typed_point_clouds", typedPointClouds },
         { "invalid_input", invalidInput },

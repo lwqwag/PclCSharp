@@ -106,7 +106,7 @@ Managed-only build:
 dotnet build PclCSharp.sln -c Release -p:Platform=x64
 ```
 
-Native tests (28 cases covering filters, features, SHOT/BOARD, keypoint sampling, correspondence grouping, range images/NARF, ISM, PCL version, range point-cloud IO, segmentation, fitting, surface, registration, transforms, concatenation, search indexes, PCD field writes, conditional filtering and field-preserving filters):
+Native tests (29 cases covering filters, features, SHOT/BOARD, keypoint sampling, correspondence grouping, range images/NARF, ISM, PCL version, range point-cloud IO, triangle mesh reconstruction, segmentation, fitting, surface, registration, transforms, concatenation, search indexes, PCD field writes, conditional filtering and field-preserving filters):
 
 ```powershell
 ctest --test-dir build -C Release --output-on-failure -L native

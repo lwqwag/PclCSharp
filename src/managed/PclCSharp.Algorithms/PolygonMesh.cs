@@ -56,6 +56,13 @@ namespace PclCSharp
                 throw new InvalidOperationException("Failed to create the polygon mesh.");
         }
 
+        internal PolygonMesh(IntPtr handle)
+        {
+            _handle = new NativeSafeHandle(handle, meshDestroy);
+            if (_handle.IsInvalid)
+                throw new InvalidOperationException("Failed to create the polygon mesh.");
+        }
+
         public static PolygonMesh Load(string path)
         {
             if (path == null) throw new ArgumentNullException(nameof(path));

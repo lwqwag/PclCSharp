@@ -7,6 +7,7 @@
 #include <pcl/io/ply_io.h>
 #include <pcl/point_cloud.h>
 #include <pcl/point_types.h>
+#include <pcl/surface/gp3.h>
 
 #include <vtkCellArray.h>
 #include <vtkPolyData.h>
@@ -317,4 +318,53 @@ PCL_CSHARP_EXPORT int __stdcall meshClearPolygons(void* handle)
         return pcl_csharp::invalid_argument;
     mesh->mesh.polygons.clear();
     return 0;
+}
+
+PCL_CSHARP_EXPORT void* __stdcall meshGreedyProjection(
+    const pcl::PointCloud<pcl::PointXYZ>* input,
+    const pcl::PointCloud<pcl::Normal>* normals,
+    double searchRadius, double mu, int maxNeighbors,
+    double maxSurfaceAngle, double minAngle, double maxAngle,
+    int normalConsistency)
+{
+    if (!input || !normals || input->empty() || input->size() != normals->size() ||
+        !(searchRadius > 0.0) || !(mu > 0.0) || maxNeighbors <= 0 ||
+        !(maxSurfaceAngle > 0.0) || !(minAngle >= 0.0) || !(maxAngle > minAngle) ||
+        maxAngle > 3.14159265358979323846)
+        return nullptr;
+
+    try
+    {
+        pcl::PointCloud<pcl::PointNormal>::Ptr cloud(new pcl::PointCloud<pcl::PointNormal>);
+        cloud->reserve(input->size());
+        for (std::size_t i = 0; i < input->size(); ++i)
+        {
+            pcl::PointNormal point;
+            point.x = input->points[i].x;
+            point.y = input->points[i].y;
+            point.z = input->points[i].z;
+            point.normal_x = normals->points[i].normal_x;
+            point.normal_y = normals->points[i].normal_y;
+            point.normal_z = normals->points[i].normal_z;
+            point.curvature = normals->points[i].curvature;
+            cloud->push_back(point);
+        }
+
+        auto* handle = new MeshHandle;
+        pcl::GreedyProjectionTriangulation<pcl::PointNormal> gp3;
+        gp3.setInputCloud(cloud);
+        gp3.setSearchRadius(static_cast<float>(searchRadius));
+        gp3.setMu(static_cast<float>(mu));
+        gp3.setMaximumNearestNeighbors(maxNeighbors);
+        gp3.setMaximumSurfaceAngle(static_cast<float>(maxSurfaceAngle));
+        gp3.setMinimumAngle(static_cast<float>(minAngle));
+        gp3.setMaximumAngle(static_cast<float>(maxAngle));
+        gp3.setNormalConsistency(normalConsistency != 0);
+        gp3.reconstruct(handle->mesh);
+        return handle;
+    }
+    catch (...)
+    {
+        return nullptr;
+    }
 }
