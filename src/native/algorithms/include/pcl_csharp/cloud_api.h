@@ -108,6 +108,15 @@ PCL_CSHARP_EXPORT int __stdcall typedFilterCropBox(
     void* input, void* output, int kind,
     double min_x, double min_y, double min_z, double max_x, double max_y, double max_z, int negative);
 
+/* Conditional removal: FieldComparison + ConditionAnd/ConditionOr trees. */
+PCL_CSHARP_EXPORT void* __stdcall conditionField(
+    int kind, const char* field_name, int op, double value);
+PCL_CSHARP_EXPORT void* __stdcall conditionAnd(int kind, void* left, void* right);
+PCL_CSHARP_EXPORT void* __stdcall conditionOr(int kind, void* left, void* right);
+PCL_CSHARP_EXPORT void __stdcall conditionDestroy(void* condition);
+PCL_CSHARP_EXPORT int __stdcall conditionalRemoval(
+    void* input, void* output, int kind, void* condition, int keep_organized);
+
 /* Polygon mesh (PCL PolygonMesh) handling and OBJ/PLY/STL IO. */
 PCL_CSHARP_EXPORT void* __stdcall meshCreate();
 PCL_CSHARP_EXPORT void __stdcall meshDestroy(void* handle);

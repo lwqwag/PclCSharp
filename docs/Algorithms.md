@@ -5,6 +5,7 @@
 | 模块 | API | 结果 |
 | --- | --- | --- |
 | 滤波 | `Filter.RemoveNonFinite`、`CropBox`、`RandomSample`、`ExtractIndices`、`ProjectOnPlane`；`Filter.VoxelDownSample` / `StatisticalOutlierRemoval` / `RadiusOutlierRemoval` / `PassThrough` / `CropBox` 的带字段重载 | 写入调用方提供的点云；带字段重载支持 `XYZI`、`RGB`、`RGBA`、`PointNormal` 并保留字段。 |
+| 条件滤波 | `PointCondition`、`Filter.ConditionalRemoval` | 用 `FieldComparison` 和 `ConditionAnd` / `ConditionOr` 组合条件；支持 `XYZ`、`XYZI`、`RGB`、`RGBA`、`PointNormal`。 |
 | 特征 | `Features.EstimateNormals`、`ComputeFpfh` | 按输入顺序返回法线及曲率，或每点 33 个连续的 FPFH 直方图值。 |
 | 关键点 | `Keypoints.DetectIss` | 写入 ISS 关键点的 XYZ 坐标。 |
 | 配准 | `Registration.IterativeClosestPoint`、`GeneralizedIterativeClosestPoint`、`NormalDistributionsTransform` | 写入配准后的源点云，返回收敛状态、适配分数和行优先的源到目标 4×4 矩阵。 |
@@ -69,6 +70,23 @@ using (var cropped = new PointCloudXYZRGB())
 `Filter` 为 `PointCloudXYZI`、`PointCloudXYZRGB`、`PointCloudXYZRGBA`、`PointCloudPointNormal` 提供 `VoxelDownSample`、`StatisticalOutlierRemoval`、`RadiusOutlierRemoval`、`PassThrough`、`CropBox` 重载；输出保留 intensity、颜色、法线等字段。`PassThrough` 的字段名可以是 `x` / `y` / `z`（`XYZI` 也支持 `intensity`），统计和半径滤波支持 `negative`。
 
 `PointCloudNormal` 只包含法线分量、没有 XYZ 坐标，因此没有这些几何滤波重载；需要同时保留位置时请使用 `PointCloudPointNormal`。
+
+## 条件滤波
+
+```csharp
+using (var intensity = PointCondition.Field(cloud, "intensity", ComparisonOps.GreaterThan, 10))
+using (var xLimit = PointCondition.Field(cloud, "x", ComparisonOps.LessThan, 5))
+using (var condition = intensity.And(xLimit))
+using (var filtered = new PointCloudXYZI())
+{
+    Filter.ConditionalRemoval(cloud, filtered, condition, keepOrganized: false);
+    filtered.Save("filtered.pcd");
+}
+```
+
+`PointCondition.Field` 的字段名与 PCL 点类型注册字段一致：`XYZ` 用 `x/y/z`，`XYZI` 还可用 `intensity`，`PointNormal` 还可用 `normal_x/y/z` / `curvature`；`RGB` / `RGBA` 的 `r/g/b/a` 不是独立字段，通常只能用 `x/y/z` 或打包字段。条件的点类型必须与输入点云一致。
+
+`ComparisonOps` 提供 `GreaterThan` / `GreaterThanOrEqual` / `LessThan` / `LessThanOrEqual` / `Equal`（对应 PCL 的 `GT/GE/LT/LE/EQ`）。PCL `ConditionalRemoval` 没有 `negative`，需要取反时请组合条件；`keepOrganized` 会保留被过滤点的位置并写入用户值。
 
 ## 拟合系数与索引
 

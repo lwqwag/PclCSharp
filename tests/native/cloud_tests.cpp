@@ -13,6 +13,7 @@
 #include <vector>
 
 #include <pcl/PCLPointField.h>
+#include <pcl/filters/conditional_removal.h>
 #include <pcl/point_types.h>
 
 extern "C" __declspec(dllimport) void* __stdcall createXyzI();
@@ -584,6 +585,86 @@ namespace
         deleteXyzI(output);
     }
 
+
+    void conditionalFiltering()
+    {
+        pcl::PointCloud<pcl::PointXYZI> intensity;
+        for (int i = 0; i < 5; ++i)
+        {
+            pcl::PointXYZI point;
+            point.x = i * 0.2f;
+            point.y = 0.0f;
+            point.z = 0.0f;
+            point.intensity = 10.0f + i;
+            intensity.push_back(point);
+        }
+
+        void* intensityOver = conditionField(2, "intensity", pcl::ComparisonOps::GT, 11.0);
+        void* xLimit = conditionField(2, "x", pcl::ComparisonOps::LT, 0.5);
+        require(intensityOver != nullptr && xLimit != nullptr, "Failed to create field comparisons");
+
+        void* both = conditionAnd(2, intensityOver, xLimit);
+        require(both != nullptr, "Failed to create an AND condition");
+
+        pcl::PointCloud<pcl::PointXYZI> andResult;
+        require(conditionalRemoval(&intensity, &andResult, 2, both, 0) == 0, "Conditional removal failed");
+        require(andResult.size() == 1, "AND condition returned the wrong size");
+        require(near(andResult[0].intensity, 12.0), "AND condition lost the intensity field");
+
+        void* either = conditionOr(2, intensityOver, xLimit);
+        require(either != nullptr, "Failed to create an OR condition");
+        pcl::PointCloud<pcl::PointXYZI> orResult;
+        require(conditionalRemoval(&intensity, &orResult, 2, either, 0) == 0, "OR conditional removal failed");
+        require(orResult.size() == 5, "OR condition returned the wrong size");
+
+        pcl::PointCloud<pcl::PointXYZRGB> rgb;
+        pcl::PointXYZRGB red;
+        red.x = 0.0f; red.y = 0.0f; red.z = 0.0f; red.r = 255; red.g = 0; red.b = 0;
+        pcl::PointXYZRGB green;
+        green.x = 1.0f; green.y = 0.0f; green.z = 0.0f; green.r = 0; green.g = 255; green.b = 0;
+        rgb.push_back(red);
+        rgb.push_back(green);
+
+        void* rgbX = conditionField(3, "x", pcl::ComparisonOps::LT, 0.5);
+        require(rgbX != nullptr, "Failed to create an RGB field comparison");
+        pcl::PointCloud<pcl::PointXYZRGB> rgbResult;
+        require(conditionalRemoval(&rgb, &rgbResult, 3, rgbX, 0) == 0, "RGB conditional removal failed");
+        require(rgbResult.size() == 1 && rgbResult[0].r == 255 && rgbResult[0].g == 0,
+            "RGB condition lost the color field");
+
+        pcl::PointCloud<pcl::PointNormal> pointNormals;
+        pcl::PointNormal firstNormal;
+        firstNormal.x = 0.0f; firstNormal.y = 0.0f; firstNormal.z = 0.0f;
+        firstNormal.normal_x = 0.0f; firstNormal.normal_y = 0.0f; firstNormal.normal_z = 1.0f;
+        firstNormal.curvature = 0.5f;
+        pcl::PointNormal secondNormal;
+        secondNormal.x = 1.0f; secondNormal.y = 0.0f; secondNormal.z = 0.0f;
+        secondNormal.normal_x = 0.0f; secondNormal.normal_y = 1.0f; secondNormal.normal_z = 0.0f;
+        secondNormal.curvature = 0.25f;
+        pointNormals.push_back(firstNormal);
+        pointNormals.push_back(secondNormal);
+
+        void* vertical = conditionField(5, "normal_z", pcl::ComparisonOps::GT, 0.5);
+        require(vertical != nullptr, "Failed to create a PointNormal field comparison");
+        pcl::PointCloud<pcl::PointNormal> pointNormalResult;
+        require(conditionalRemoval(&pointNormals, &pointNormalResult, 5, vertical, 0) == 0,
+            "PointNormal conditional removal failed");
+        require(pointNormalResult.size() == 1 && near(pointNormalResult[0].normal_z, 1.0),
+            "PointNormal condition lost the normal");
+
+        require(conditionField(3, "r", pcl::ComparisonOps::GT, 0.0) == nullptr,
+            "Expected an unregistered RGB channel field to be rejected");
+        require(conditionAnd(1, intensityOver, rgbX) == nullptr,
+            "Expected mixed point-type conditions to be rejected");
+
+        conditionDestroy(intensityOver);
+        conditionDestroy(xLimit);
+        conditionDestroy(both);
+        conditionDestroy(either);
+        conditionDestroy(rgbX);
+        conditionDestroy(vertical);
+    }
+
     struct TestCase
     {
         std::string_view name;
@@ -607,6 +688,7 @@ namespace
         { "concatenate", concatenate },
         { "search_index", searchIndex },
         { "pcd_fields_write", pcdFieldsWrite },
+        { "conditional_removal", conditionalFiltering },
         { "typed_filters", typedFilters },
         { "typed_point_clouds", typedPointClouds },
         { "invalid_input", invalidInput },

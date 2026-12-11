@@ -17,7 +17,7 @@ PclCSharp 是 [PCL（Point Cloud Library）](https://pointclouds.org/) 的 .NET 
 | --- | --- |
 | 点云类型 | `PointCloudXYZ`、`PointCloudXYZI`、`PointCloudXYZRGB`、`PointCloudXYZRGBA`、`PointCloudNormal`、`PointCloudPointNormal`、`PointIndices` |
 | 文件读写 | PCD/PLY/TXT 点云读取，PCD/PLY 点云保存；OBJ/PLY/STL 网格读写；`PcdFields` 读取、添加、修改、删除 PCD 任意字段并写回（intensity、rgb、法线、自定义字段） |
-| 滤波 | 非有限点移除、CropBox、随机采样、索引提取、平面投影；均匀/体素/近似体素下采样；直通、统计/半径离群点（支持 negative）、Sigma 滤波；XYZI/RGB/RGBA/PointNormal 提供保留字段的体素/统计/半径/直通/CropBox 重载 |
+| 滤波 | 非有限点移除、CropBox、随机采样、索引提取、平面投影；均匀/体素/近似体素下采样；直通、统计/半径离群点（支持 negative）、Sigma 滤波；XYZI/RGB/RGBA/PointNormal 提供保留字段的体素/统计/半径/直通/CropBox 重载；条件滤波 `PointCondition` + `Filter.ConditionalRemoval` |
 | 特征与关键点 | 法线、FPFH；ISS 关键点 |
 | 配准 | ICP、GICP、NDT（支持初始变换、收敛状态和适配分数） |
 | 分割与拟合 | 地面提取、区域生长、欧氏聚类；平面/直线/球面 RANSAC |
@@ -103,7 +103,7 @@ Transforms.Apply(filtered, moved, new float[]
 dotnet build PclCSharp.sln -c Release -p:Platform=x64
 ```
 
-原生单元测试（19 个用例，覆盖滤波、特征、分割、拟合、曲面、配准、变换、拼接、搜索索引、PCD 字段写回和带字段滤波）：
+原生单元测试（20 个用例，覆盖滤波、特征、分割、拟合、曲面、配准、变换、拼接、搜索索引、PCD 字段写回、条件滤波和带字段滤波）：
 
 ```powershell
 ctest --test-dir build -C Release --output-on-failure -L native
@@ -136,6 +136,8 @@ ctest --test-dir build -C Release --output-on-failure -L native
 
 - 仅支持 Windows x64；没有 Linux/macOS 构建。
 - PCL 的 `visualization` 模块、OpenNI 采集器和 `on_nurbs` 未包含在当前构建中，因此没有 `PCLVisualizer` / `CloudViewer` / grabber / NURBS 接口；可视化使用 WPF + HelixToolkit。
+- 条件滤波的可用字段由 PCL 点类型注册字段决定（如 x/y/z、intensity、法线字段）；RGB/RGBA 的 r/g/b/a 不是独立字段，不能直接按通道比较。
+- `Filter.ConditionalRemoval` 没有 `negative` 参数（PCL `ConditionalRemoval` 不提供），可通过条件组合表达筛选逻辑。
 - 高层算法入口仍以 `PointCloudXYZ` 为主；`XYZI` / `RGB` / `RGBA` / `PointNormal` 额外提供保留字段的常用滤波重载，其他算法需要先转换。`PointCloudNormal` 没有 XYZ 坐标，不能做几何滤波。
 - `PointClouds.Concatenate` 的 `PointCloudXYZ` 重载只合并坐标；`XYZI` / `RGB` / `RGBA` / `Normal` / `PointNormal` 重载会保留各自字段。
 - `PcdFields` 不能直接作为滤波/算法输入，需要按字段构造 `PointCloudXYZ` 或对应的带字段容器。
