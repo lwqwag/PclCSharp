@@ -1025,6 +1025,20 @@ namespace
         ismModelDestroy(model);
     }
 
+
+    void version()
+    {
+        char buffer[64] = {};
+        require(cloudPclVersion(buffer, sizeof(buffer)) == 0, "Failed to read the PCL version");
+        const std::string version(buffer);
+        require(!version.empty(), "PCL version is empty");
+        require(version.find('.') != std::string::npos, "PCL version has no dots");
+        require(cloudPclVersionMajor() >= 1, "PCL major version is invalid");
+        require(cloudPclVersionMinor() >= 0, "PCL minor version is invalid");
+        require(cloudPclVersionRevision() >= 0, "PCL revision version is invalid");
+        require(cloudPclVersionNumber() > 0, "PCL numeric version is invalid");
+    }
+
     struct TestCase
     {
         std::string_view name;
@@ -1056,6 +1070,7 @@ namespace
         { "point_with_range", pointWithRange },
         { "narf", narf },
         { "ism", ism },
+        { "version", version },
         { "typed_filters", typedFilters },
         { "typed_point_clouds", typedPointClouds },
         { "invalid_input", invalidInput },

@@ -104,6 +104,12 @@ PCL_CSHARP_EXPORT int __stdcall ismVoteFindPeaks(
 PCL_CSHARP_EXPORT double __stdcall ismVoteDensity(
     void* votes, double x, double y, double z, double sigma);
 
+PCL_CSHARP_EXPORT int __stdcall cloudPclVersion(char* buffer, int capacity);
+PCL_CSHARP_EXPORT int __stdcall cloudPclVersionMajor();
+PCL_CSHARP_EXPORT int __stdcall cloudPclVersionMinor();
+PCL_CSHARP_EXPORT int __stdcall cloudPclVersionRevision();
+PCL_CSHARP_EXPORT int __stdcall cloudPclVersionNumber();
+
 PCL_CSHARP_EXPORT int __stdcall cloudUniformSampling(
     const pcl_csharp::Cloud* input, double radius, pcl_csharp::Cloud* output);
 PCL_CSHARP_EXPORT int __stdcall cloudUniformSamplingIndices(

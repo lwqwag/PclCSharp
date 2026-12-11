@@ -20,6 +20,7 @@ set(SOURCES
     cloud_segmentation.cpp
     cloud_surface.cpp
     cloud_typed_filters.cpp
+    cloud_version.cpp
     cloud_transform.cpp
     consensus_models.cpp
     filter.cpp

@@ -4,6 +4,7 @@
 
 | 模块 | API | 结果 |
 | --- | --- | --- |
+| 版本信息 | `PclInfo.Version`、`PclInfo.Major` / `Minor` / `Revision`、`VersionNumber` | 读取编译进原生库的 PCL 版本（`PCL_VERSION_PRETTY` 等）。 |
 | 滤波 | `Filter.RemoveNonFinite`、`CropBox`、`RandomSample`、`ExtractIndices`、`ProjectOnPlane`；`Filter.VoxelDownSample` / `StatisticalOutlierRemoval` / `RadiusOutlierRemoval` / `PassThrough` / `CropBox` 的带字段重载；`Filter.BilateralFilter` | 写入调用方提供的点云；带字段重载支持 `XYZI`、`RGB`、`RGBA`、`PointNormal` 并保留字段；双边滤波仅支持 `XYZI`。 |
 | 条件滤波 | `PointCondition`、`Filter.ConditionalRemoval` | 用 `FieldComparison` 和 `ConditionAnd` / `ConditionOr` 组合条件；支持 `XYZ`、`XYZI`、`RGB`、`RGBA`、`PointNormal`。 |
 | 特征 | `Features.EstimateNormals`（含 `indices` 重载）、`EstimateNormalsIntegral`、`ComputeFpfh`、`ComputePfh`、`ComputeBoardReferenceFrames`、`ComputeShot352` | 法线/曲率（全量、索引子集、积分图）、FPFH（33）、PFH（125）、BOARD 参考系、SHOT（352）。 |
@@ -223,6 +224,16 @@ RangeImageVisualizer.Show(range, minValue: 0, maxValue: 10, grayscale: false, ti
 `RangeImageVisualizer.Show` 依赖构建时启用的 PCL `visualization` 模块。它是独立的原生 VTK 窗口，不能直接嵌入 WPF；WPF 内嵌显示仍建议用 HelixToolkit 或导出图像。
 
 **限制**：`RangeImage` 不提供保存/加载；`PointCloudWithRange` 已支持 PCD/PLY 读写（round-trip 保留 `range` 字段）。`PCLVisualizer` / `CloudViewer` 仍未封装。
+
+## PCL 版本
+
+```csharp
+Console.WriteLine(PclInfo.Version);        // 例如 1.15.1
+Console.WriteLine(PclInfo.VersionNumber);  // PCL_VERSION 数值
+Console.WriteLine($"{PclInfo.Major}.{PclInfo.Minor}.{PclInfo.Revision}");
+```
+
+`PclInfo` 读取原生库编译时写入的 `PCL_VERSION_PRETTY` / `PCL_MAJOR_VERSION` / `PCL_MINOR_VERSION` / `PCL_REVISION_VERSION` / `PCL_VERSION`，与 NuGet 包版本无关。
 
 ## 拟合系数与索引
 
