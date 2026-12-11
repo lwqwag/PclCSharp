@@ -2,7 +2,7 @@
 
 简体中文 | [English](README.en.md)
 
-[![Build](https://github.com/lwqwag/PclCSharp/actions/workflows/build.yml/badge.svg)](https://github.com/lwqwag/PclCSharp/actions/workflows/build.yml)
+[![NuGet](https://img.shields.io/nuget/vpre/PclCSharp.Algorithms?label=NuGet)](https://www.nuget.org/packages/PclCSharp.Algorithms) [![Build](https://github.com/lwqwag/PclCSharp/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/lwqwag/PclCSharp/actions/workflows/build.yml)
 
 PclCSharp 是 [PCL（Point Cloud Library）](https://pointclouds.org/) 的 .NET 绑定，面向 **Windows 10/11 x64**。仓库包含 C++ 包装层、托管库、WPF Helix 示例和原生单元测试，并以 NuGet 包形式分发 PCL/VTK 运行时。
 

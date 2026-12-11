@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | English
 
-[![Build](https://github.com/lwqwag/PclCSharp/actions/workflows/build.yml/badge.svg)](https://github.com/lwqwag/PclCSharp/actions/workflows/build.yml)
+[![NuGet](https://img.shields.io/nuget/vpre/PclCSharp.Algorithms?label=NuGet)](https://www.nuget.org/packages/PclCSharp.Algorithms) [![Build](https://github.com/lwqwag/PclCSharp/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/lwqwag/PclCSharp/actions/workflows/build.yml)
 
 PclCSharp provides .NET bindings for [PCL (Point Cloud Library)](https://pointclouds.org/) on **Windows 10/11 x64**. The repository contains a C++ wrapper layer, managed libraries, a WPF Helix sample, native unit tests, and NuGet packages that ship the PCL/VTK runtime.
 
