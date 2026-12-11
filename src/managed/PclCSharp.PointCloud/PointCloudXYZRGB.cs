@@ -1,255 +1,133 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
+using System;
 using System.Runtime.InteropServices;
-using System.Text;
-using System.Threading.Tasks;
 
-namespace PointCloudSharpDll
+namespace PointCloudSharp
 {
-    //测试泛型编程，暂不提供对外接口
-    class PointCloudXYZRGB
+    /// <summary>Point cloud with per-point RGB color (PCL PointXYZRGB).</summary>
+    public class PointCloudXYZRGB
     {
-        //返回一个空的点云对象指针
-        [DllImport(PointCloudSharp.PointCloudNative.Library, EntryPoint = "CreatePointCloud", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "createXyzRgb", CharSet = CharSet.Auto)]
         public static extern IntPtr CreatePointCloud();
-        //从文件中加载点云，返回对应的点云对象指针
-        [DllImport(PointCloudSharp.PointCloudNative.Library, EntryPoint = "loadPcFile", CharSet = CharSet.Auto)]
-        public static extern IntPtr loadPcFile([MarshalAs(UnmanagedType.LPStr)]string path);
-        //删除点云指针
-        [DllImport(PointCloudSharp.PointCloudNative.Library, EntryPoint = "DeletePointCloud", CharSet = CharSet.Auto)]
-        public static extern void DeletePointCloud(IntPtr PointCloudPointer);
-        //返回点云大小
-        [DllImport(PointCloudSharp.PointCloudNative.Library, EntryPoint = "CountPointCloud", CharSet = CharSet.Auto)]
-        public static extern int CountPointCloud(IntPtr PointCloudPointer);
-        //返回点云的宽
-        [DllImport(PointCloudSharp.PointCloudNative.Library, EntryPoint = "getPointCloudW", CharSet = CharSet.Auto)]
-        public static extern int getPointCloudW(IntPtr PointCloudPointer);
-        //返回点云的高
-        [DllImport(PointCloudSharp.PointCloudNative.Library, EntryPoint = "getPointCloudH", CharSet = CharSet.Auto)]
-        public static extern int getPointCloudH(IntPtr PointCloudPointer);
-        //返回点云xyz的极值
-        [DllImport(PointCloudSharp.PointCloudNative.Library, EntryPoint = "getMinMaxXYZ", CharSet = CharSet.Auto)]
-        public static extern void getMinMaxXYZ(IntPtr PointCloudPointer, double[] out_res);
 
+        [DllImport(PointCloudNative.Library, EntryPoint = "deleteXyzRgb", CharSet = CharSet.Auto)]
+        public static extern void DeletePointCloud(IntPtr cloud);
 
-        //返回点云对应索引的X
-        [DllImport(PointCloudSharp.PointCloudNative.Library, EntryPoint = "getX", CharSet = CharSet.Auto)]
-        public static extern double getX(IntPtr PointCloudPointer, int index);
-        //返回点云对应索引的Y
-        [DllImport(PointCloudSharp.PointCloudNative.Library, EntryPoint = "getY", CharSet = CharSet.Auto)]
-        public static extern double getY(IntPtr PointCloudPointer, int index);
-        //返回点云对应索引的Z
-        [DllImport(PointCloudSharp.PointCloudNative.Library, EntryPoint = "getZ", CharSet = CharSet.Auto)]
-        public static extern double getZ(IntPtr PointCloudPointer, int index);
+        [DllImport(PointCloudNative.Library, EntryPoint = "countXyzRgb", CharSet = CharSet.Auto)]
+        public static extern int CountPointCloud(IntPtr cloud);
 
-        //改变点云对应索引的X
-        [DllImport(PointCloudSharp.PointCloudNative.Library, EntryPoint = "setX", CharSet = CharSet.Auto)]
-        public static extern void setX(IntPtr PointCloudPointer, int index, double x);
-        //改变点云对应索引的y
-        [DllImport(PointCloudSharp.PointCloudNative.Library, EntryPoint = "setY", CharSet = CharSet.Auto)]
-        public static extern void setY(IntPtr PointCloudPointer, int index, double y);
-        //改变点云对应索引的z
-        [DllImport(PointCloudSharp.PointCloudNative.Library, EntryPoint = "setZ", CharSet = CharSet.Auto)]
-        public static extern void setZ(IntPtr PointCloudPointer, int index, double z);
+        [DllImport(PointCloudNative.Library, EntryPoint = "getXyzRgb", CharSet = CharSet.Auto)]
+        public static extern void GetPoint(IntPtr cloud, int index, [Out] double[] values);
 
-        //改变点云大小
-        [DllImport(PointCloudSharp.PointCloudNative.Library, EntryPoint = "reSize", CharSet = CharSet.Auto)]
-        public static extern void reSize(IntPtr PointCloudPointer, int size);
-        //压入一个点
-        [DllImport(PointCloudSharp.PointCloudNative.Library, EntryPoint = "push", CharSet = CharSet.Auto)]
-        public static extern void push(IntPtr PointCloudPointer, double x, double y, double z);
-        //弹出一个点
-        [DllImport(PointCloudSharp.PointCloudNative.Library, EntryPoint = "pop", CharSet = CharSet.Auto)]
-        public static extern void pop(IntPtr PointCloudPointer);
-        //清空所有点
-        [DllImport(PointCloudSharp.PointCloudNative.Library, EntryPoint = "clear", CharSet = CharSet.Auto)]
-        public static extern void clear(IntPtr PointCloudPointer);
+        [DllImport(PointCloudNative.Library, EntryPoint = "setXyzRgb", CharSet = CharSet.Auto)]
+        public static extern void SetPoint(
+            IntPtr cloud, int index, double x, double y, double z, int red, int green, int blue);
 
+        [DllImport(PointCloudNative.Library, EntryPoint = "pushXyzRgb", CharSet = CharSet.Auto)]
+        public static extern void PushPoint(
+            IntPtr cloud, double x, double y, double z, int red, int green, int blue);
 
-        //字段
-        private IntPtr _PointCloudPointer;
-        private int _Width;
-        private int _Height;
-        private int _Size;
-        //private double[] _MinMaxXYZ;
-        //private double _MinX;
-        //private double _MinY;
-        //private double _MinZ;
-        //private double _MaxX;
-        //private double _MaxY;
-        //private double _MaxZ;
+        [DllImport(PointCloudNative.Library, EntryPoint = "clearXyzRgb", CharSet = CharSet.Auto)]
+        public static extern void ClearPoints(IntPtr cloud);
 
+        [DllImport(PointCloudNative.Library, EntryPoint = "resizeXyzRgb", CharSet = CharSet.Auto)]
+        public static extern void ResizePoints(IntPtr cloud, int size);
 
-        //不用布尔值bool是因为C#中bool占4个字节，C++中占1个字节，直接传递会因为字节不一样出错
-        // 声明width属性
-        public int Width
-        {
-            get
-            {
-                _Width = getPointCloudW(_PointCloudPointer);
-                return _Width;
-            }
+        [DllImport(PointCloudNative.Library, EntryPoint = "loadXyzRgb", CharSet = CharSet.Auto)]
+        public static extern int LoadFile([MarshalAs(UnmanagedType.LPStr)] string path, IntPtr cloud);
 
-        }
-        // 声明 Height 属性
-        public int Height
-        {
-            get
-            {
-                _Height = getPointCloudH(_PointCloudPointer);
-                return _Height;
-            }
+        [DllImport(PointCloudNative.Library, EntryPoint = "saveXyzRgb", CharSet = CharSet.Auto)]
+        public static extern int SaveFile([MarshalAs(UnmanagedType.LPStr)] string path, IntPtr cloud, int binary);
 
-        }
-        // 声明 size 属性
-        public int Size
-        {
-            get
-            {
-                _Size = CountPointCloud(_PointCloudPointer);
-                return _Size;
-            }
+        [DllImport(PointCloudNative.Library, EntryPoint = "convertXyzToXyzRgb", CharSet = CharSet.Auto)]
+        public static extern int ConvertFromXyz(IntPtr input, IntPtr output);
 
-        }
+        [DllImport(PointCloudNative.Library, EntryPoint = "convertXyzRgbToXyz", CharSet = CharSet.Auto)]
+        public static extern int ConvertToXyz(IntPtr input, IntPtr output);
 
-        //// 声明 MinX 属性
-        //public double MinX
-        //{
-        //    get
-        //    {
-        //TODO
-        //2022626
-        //        //备忘录技巧，如果_MinMaxXYZ的值不为0，认为前面已经计算过极值了，就不需要再重复计算
-        //        //有一个问题，点云对象改变了，_MinMaxXYZ值也不为0，但是此时需要重新计算，需要解决这个问题
-        //        //if (_MinMaxXYZ[0] != 0)
-        //        //{
-        //        //    return _MinMaxXYZ[0];
-        //        //}
+        private readonly IntPtr _pointer;
 
-        //        getMinMaxXYZ(_PointCloudPointer, _MinMaxXYZ);
-        //        return _MinMaxXYZ[0];
-        //    }
-
-        //}
-
-        //析构之后可能出错,目前都运行良好。他日若有问题，优先检查指针问题
-        public IntPtr PointCloudXYZPointer
-        {
-            get
-            {
-                return _PointCloudPointer;
-            }
-
-        }
-
-        ///@brief 无参构造函数
-        ///@details 初始化一个空的点云对象
         public PointCloudXYZRGB()
         {
-            //_MinMaxXYZ = new double[6] { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,};
-
-            _PointCloudPointer = CreatePointCloud();
+            _pointer = CreatePointCloud();
         }
 
-        ///@brief 有参构造函数
-        ///@details 传入点云文件地址，加载对应的点云对象到_PointCloudPointer中
-        ///@param path 点云文件路径
         public PointCloudXYZRGB(string path)
         {
-            //_MinMaxXYZ = new double[6] { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, };
-            _PointCloudPointer = loadPcFile(path);
-
+            _pointer = CreatePointCloud();
+            if (LoadFile(path, _pointer) != 0)
+                throw new System.IO.IOException("Failed to load the point cloud: " + path);
         }
-        ///@brief 无参析构函数
-        ///@details 内存管理。当对象的生存期结束时，释放掉点云对象内存。这里容易出现野指针，万分注意！
+
         ~PointCloudXYZRGB()
         {
-            DeletePointCloud(_PointCloudPointer);
+            DeletePointCloud(_pointer);
         }
 
-        ///@brief 获得某点的X值
-        ///@param index 点的索引号
-        public double GetX(int index)
+        public IntPtr PointCloudXYZRGBPointer
         {
-            return getX(_PointCloudPointer, index);
+            get { return _pointer; }
         }
 
-        ///@brief 获得某点的Y值
-        ///@param index 点的索引号
-        public double GetY(int index)
+        public int Size
         {
-            return getY(_PointCloudPointer, index);
+            get { return CountPointCloud(_pointer); }
         }
 
-        ///@brief 获得某点的Z值
-        ///@param index 点的索引号
-        public double GetZ(int index)
+        public void GetPointValues(
+            int index, out double x, out double y, out double z, out byte red, out byte green, out byte blue)
         {
-            return getZ(_PointCloudPointer, index);
+            var values = new double[6];
+            GetPoint(_pointer, index, values);
+            x = values[0];
+            y = values[1];
+            z = values[2];
+            red = (byte)values[3];
+            green = (byte)values[4];
+            blue = (byte)values[5];
         }
 
-        ///@brief 根据索引改变某点的X值
-        ///@param index 点的索引号
-        ///@param x 想要改变的值
-        public void SetX(int index, double x)
+        public void SetPointValues(
+            int index, double x, double y, double z, byte red, byte green, byte blue)
         {
-            setX(_PointCloudPointer, index, x);
+            SetPoint(_pointer, index, x, y, z, red, green, blue);
         }
 
-        ///@brief 根据索引改变某点的Y值
-        ///@param index 点的索引号
-        ///@param y 想要改变的值
-        public void SetY(int index, double y)
+        public void Push(double x, double y, double z, byte red, byte green, byte blue)
         {
-            setY(_PointCloudPointer, index, y);
+            PushPoint(_pointer, x, y, z, red, green, blue);
         }
 
-        ///@brief 根据索引改变某点的Z值
-        ///@param index 点的索引号
-        ///@param z 想要改变的值
-        public void SetZ(int index, double z)
-        {
-            setZ(_PointCloudPointer, index, z);
-        }
-
-        ///@brief 重置点云大小
-        ///@param size 点云的大小
-        public void ReSize(int size)
-        {
-            reSize(_PointCloudPointer, size);
-        }
-
-        ///@brief 压入一个点，压入的位置在元素最后面
-        ///@param x 压入点的x值
-        ///@param y 压入点的y值
-        ///@param z 压入点的z值
-        public void Push(double x, double y, double z)
-        {
-            push(_PointCloudPointer, x, y, z);
-        }
-
-        ///@brief 弹出一个点，类似于出栈，弹出的是元素中最后一个点
-        public void Pop()
-        {
-            pop(_PointCloudPointer);
-        }
-
-        ///@brief 清空点云对象中所有点，对象的size属性变为0
         public void Clear()
         {
-            clear(_PointCloudPointer);
+            ClearPoints(_pointer);
         }
 
-        ///@brief 获得点云中的极值
-        ///@param out_res 极值结果
-        ///@details 使用一个double数组保存结果，大小为6.其中，
-        ///第一第二个元素依次是x的最小值、最大值，第三第四个元素是y的最小最大值，后面依次类推
-        public void GetMinMaxXYZ(double[] out_res)
+        public void Resize(int size)
         {
-            getMinMaxXYZ(_PointCloudPointer, out_res);
+            ResizePoints(_pointer, size);
         }
 
+        public void Save(string path, bool binary = true)
+        {
+            if (SaveFile(path, _pointer, binary ? 1 : 0) != 0)
+                throw new System.IO.IOException("Failed to save the point cloud: " + path);
+        }
+
+        public PointCloudXYZ ToXyz()
+        {
+            var result = new PointCloudXYZ();
+            if (ConvertToXyz(_pointer, result.PointCloudXYZPointer) != 0)
+                throw new InvalidOperationException("Failed to convert the point cloud to XYZ.");
+            return result;
+        }
+
+        public static PointCloudXYZRGB FromXyz(PointCloudXYZ cloud)
+        {
+            if (cloud == null) throw new ArgumentNullException(nameof(cloud));
+            var result = new PointCloudXYZRGB();
+            if (ConvertFromXyz(cloud.PointCloudXYZPointer, result._pointer) != 0)
+                throw new InvalidOperationException("Failed to convert the XYZ point cloud.");
+            return result;
+        }
     }
 }
-

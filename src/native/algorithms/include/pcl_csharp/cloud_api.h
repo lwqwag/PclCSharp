@@ -80,3 +80,28 @@ PCL_CSHARP_EXPORT int __stdcall octreeIndexRadiusSearch(
     void* index, float x, float y, float z, float radius, int max_nn, int* out_indices, float* out_sqdist);
 PCL_CSHARP_EXPORT int __stdcall octreeIndexVoxelSearch(
     void* index, float x, float y, float z, int* out_indices, int capacity);
+
+/* PCD field reader (lightweight PCLPointCloud2 view). */
+PCL_CSHARP_EXPORT void* __stdcall pcdFieldsLoad(const char* path);
+PCL_CSHARP_EXPORT void __stdcall pcdFieldsDestroy(void* handle);
+PCL_CSHARP_EXPORT int __stdcall pcdFieldsPointCount(void* handle);
+PCL_CSHARP_EXPORT int __stdcall pcdFieldsFieldCount(void* handle);
+PCL_CSHARP_EXPORT int __stdcall pcdFieldsFieldInfo(
+    void* handle, int index, char* name, int name_capacity, int* offset, int* datatype, int* count);
+PCL_CSHARP_EXPORT int __stdcall pcdFieldsCopyField(
+    void* handle, const char* name, unsigned char* buffer, int buffer_size);
+
+/* Polygon mesh (PCL PolygonMesh) handling and OBJ/PLY/STL IO. */
+PCL_CSHARP_EXPORT void* __stdcall meshCreate();
+PCL_CSHARP_EXPORT void __stdcall meshDestroy(void* handle);
+PCL_CSHARP_EXPORT int __stdcall meshLoad(void* handle, const char* path);
+PCL_CSHARP_EXPORT int __stdcall meshSave(void* handle, const char* path, int binary);
+PCL_CSHARP_EXPORT int __stdcall meshVertexCount(void* handle);
+PCL_CSHARP_EXPORT int __stdcall meshCopyVertices(void* handle, float* xyz, int capacity);
+PCL_CSHARP_EXPORT int __stdcall meshCopyVerticesToCloud(void* handle, pcl::PointCloud<pcl::PointXYZ>* output);
+PCL_CSHARP_EXPORT int __stdcall meshPolygonCount(void* handle);
+PCL_CSHARP_EXPORT int __stdcall meshPolygonSize(void* handle, int index);
+PCL_CSHARP_EXPORT int __stdcall meshCopyPolygon(void* handle, int index, int* indices, int capacity);
+PCL_CSHARP_EXPORT int __stdcall meshSetVertices(void* handle, const pcl::PointCloud<pcl::PointXYZ>* vertices);
+PCL_CSHARP_EXPORT int __stdcall meshAddPolygon(void* handle, const int* indices, int count);
+PCL_CSHARP_EXPORT int __stdcall meshClearPolygons(void* handle);

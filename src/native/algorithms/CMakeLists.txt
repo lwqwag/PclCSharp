@@ -7,6 +7,8 @@ find_package(VTK REQUIRED COMPONENTS CommonCore CommonDataModel IOGeometry)
 # Source files for the native algorithms DLL
 set(SOURCES
     cloud_features.cpp
+    cloud_mesh.cpp
+    cloud_pcd_fields.cpp
     cloud_filters.cpp
     cloud_registration.cpp
     cloud_search_index.cpp

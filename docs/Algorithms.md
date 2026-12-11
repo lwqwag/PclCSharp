@@ -15,6 +15,9 @@
 | 搜索索引 | `KdTreeIndex`、`OctreeIndex`、`OctreeSearch.VoxelSearch` | 构建一次索引后复用 KNN/半径查询；`OctreeIndex` 还支持体素内搜索。 |
 | 离群点 | `Filter.StatisticalOutlierRemoval`、`RadiusOutlierRemoval` | 支持 `negative`，把被剔除的点写入输出。 |
 | 有序点云 | `PointCloudXYZ.Width` / `Height`（可写）、`SetSize`、`ResizeOrganized`、`IsDense`、`GetIndex` | 构造并访问 `Width × Height` 的有序点云。 |
+| 带字段点云 | `PointCloudXYZI`、`PointCloudXYZRGB` | 保留 intensity / RGB 的 PCD、PLY 读写，可与 `PointCloudXYZ` 互转。 |
+| PCD 字段 | `PcdFields.Load`、`PcdFields.Fields`、`GetFloatField` / `GetIntField` | 不转换成固定类型，直接读取 PCD 的任意字段（如 intensity、rgb、法线等）。 |
+| 网格 | `PolygonMesh.Load` / `Save`、`GetVertices` / `GetPolygons`、`SetVertices` / `AddPolygon` | OBJ / PLY / STL 网格读写，支持迭代多边形并重新组装网格。 |
 
 ## 滤波、特征和配准示例
 
@@ -97,3 +100,55 @@ Filter.StatisticalOutlierRemoval(cloud, outliers, meanK: 20, stdDevMultiplier: 1
 ```
 
 `Push` / `ReSize` / `Clear` 会同步维护 `Width` / `Height`：非有序点云为 `Width = Size, Height = 1`，空点为 `0/0`。需要行列结构时使用 `ResizeOrganized`，它会把点数调整为 `width × height`。
+
+## 带字段点云与 PCD 字段
+
+```csharp
+var intensityCloud = new PointCloudXYZI();
+intensityCloud.Push(x: 1, y: 2, z: 3, intensity: 42.5);
+intensityCloud.Save("intensity.pcd");
+
+var loaded = new PointCloudXYZI("intensity.pcd");
+loaded.GetPointValues(0, out double x, out double y, out double z, out double intensity);
+
+var colorCloud = new PointCloudXYZRGB();
+colorCloud.Push(0, 0, 0, red: 255, green: 0, blue: 0);
+colorCloud.Save("rgb.pcd");
+
+var xyz = colorCloud.ToXyz();
+var fromXyz = PointCloudXYZRGB.FromXyz(xyz);
+```
+
+`PointCloudXYZI` / `PointCloudXYZRGB` 支持 PCD 和 PLY 读写；`FromXyz` 默认把 intensity 设为 0、颜色设为白色。
+
+```csharp
+using (PcdFields fields = PcdFields.Load("cloud.pcd"))
+{
+    foreach (PcdField field in fields.Fields)
+        Console.WriteLine($"{field.Name}: offset={field.Offset}, type={field.DataType}, count={field.Count}");
+
+    float[] intensity = fields.GetFloatField("intensity");
+    int[] labels = fields.GetIntField("label");
+    byte[] raw = fields.GetFieldBytes("normal"); // count > 1 时按点展平
+}
+```
+
+`PcdFields` 只读取 PCD 的字段元数据和原始字节，不要求点类型匹配；适合读取 intensity、rgb、法线或自定义字段。
+
+## 三角网格
+
+```csharp
+using (var mesh = PolygonMesh.Load("model.stl"))
+{
+    PointCloudXYZ vertices = mesh.GetVertices();
+    int[][] polygons = mesh.GetPolygons();
+}
+
+var output = new PolygonMesh();
+output.SetVertices(vertices);
+output.AddPolygon(new[] { 0, 1, 2 });
+output.AddPolygon(new[] { 0, 2, 3 });
+output.Save("triangle.ply");
+```
+
+`PolygonMesh` 按扩展名选择格式：`.obj`、`.ply`、`.stl`。STL 只支持三角形，保存时会把多边形按扇形三角化；读取时保留文件中的面片索引。
