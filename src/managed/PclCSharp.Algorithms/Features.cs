@@ -23,6 +23,7 @@ namespace PclCSharp
     public static class Features
     {
         public const int FpfhBinCount = 33;
+        public const int PfhBinCount = 125;
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
         private static extern int cloudEstimateNormals(IntPtr input, double radius, [Out] float[] output, int count);
@@ -30,6 +31,20 @@ namespace PclCSharp
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
         private static extern int cloudEstimateFpfh(IntPtr input, double normalRadius, double featureRadius,
             [Out] float[] output, int count);
+
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+        private static extern int cloudEstimateNormalsIndices(
+            IntPtr input, double radius, [In] int[] indices, int indexCount,
+            [Out] float[] output, int outputCount);
+
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+        private static extern int cloudComputePfh(
+            IntPtr input, IntPtr normals, double radius, [Out] float[] output, int count);
+
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+        private static extern int cloudEstimateNormalsIntegral(
+            IntPtr input, double maxDepthChangeFactor, double normalSmoothingSize,
+            int depthDependent, [Out] float[] output, int count);
 
         /// <summary>Estimates a normal and curvature for each point, in input order.</summary>
         /// <remarks>PCL returns NaN components where a neighborhood cannot define a normal.</remarks>
@@ -43,11 +58,96 @@ namespace PclCSharp
             GC.KeepAlive(cloud);
             CloudAlgorithmInterop.CheckStatus(status, nameof(EstimateNormals));
 
+            return ToPointNormals(values, count);
+        }
+
+        /// <summary>Estimates normals only for the given zero-based point indices, in the same order.</summary>
+        public static PointNormal[] EstimateNormals(PointCloudXYZ cloud, double radius, int[] indices)
+        {
+            CloudAlgorithmInterop.Positive(radius, nameof(radius));
+            if (indices == null) throw new ArgumentNullException(nameof(indices));
+            if (indices.Length == 0) return Array.Empty<PointNormal>();
+
+            var input = CloudAlgorithmInterop.GetPointer(cloud, nameof(cloud));
+            var count = cloud.Size;
+            foreach (var index in indices)
+            {
+                if (index < 0 || index >= count)
+                    throw new ArgumentOutOfRangeException(nameof(indices), "Normal index is outside the cloud.");
+            }
+
+            var values = new float[checked(indices.Length * 4)];
+            var status = cloudEstimateNormalsIndices(
+                input, radius, indices, indices.Length, values, values.Length);
+            GC.KeepAlive(cloud);
+            CloudAlgorithmInterop.CheckStatus(status, nameof(EstimateNormals));
+            return ToPointNormals(values, indices.Length);
+        }
+
+        /// <summary>Estimates normals from an organized cloud using PCL's integral image normal estimation.</summary>
+        public static PointNormal[] EstimateNormalsIntegral(
+            PointCloudXYZ cloud, double maxDepthChangeFactor = 0.02,
+            double normalSmoothingSize = 10.0, bool depthDependentSmoothing = true)
+        {
+            if (cloud == null) throw new ArgumentNullException(nameof(cloud));
+            if (cloud.Width <= 1 || cloud.Height <= 1)
+                throw new ArgumentException("An organized cloud (Width and Height greater than 1) is required.", nameof(cloud));
+            if (!(maxDepthChangeFactor > 0) || double.IsInfinity(maxDepthChangeFactor))
+                throw new ArgumentOutOfRangeException(nameof(maxDepthChangeFactor));
+            if (!(normalSmoothingSize >= 2) || double.IsInfinity(normalSmoothingSize))
+                throw new ArgumentOutOfRangeException(nameof(normalSmoothingSize));
+
+            var input = CloudAlgorithmInterop.GetPointer(cloud, nameof(cloud));
+            var count = cloud.Size;
+            var values = new float[checked(count * 4)];
+            var status = cloudEstimateNormalsIntegral(
+                input, maxDepthChangeFactor, normalSmoothingSize, depthDependentSmoothing ? 1 : 0, values, count);
+            GC.KeepAlive(cloud);
+            CloudAlgorithmInterop.CheckStatus(status, nameof(EstimateNormalsIntegral));
+            return ToPointNormals(values, count);
+        }
+
+        /// <summary>Computes a 125-bin PFH descriptor per point from an existing normal cloud.</summary>
+        public static float[] ComputePfh(PointCloudXYZ cloud, PointCloudNormal normals, double radius)
+        {
+            if (cloud == null) throw new ArgumentNullException(nameof(cloud));
+            if (normals == null) throw new ArgumentNullException(nameof(normals));
+            CloudAlgorithmInterop.Positive(radius, nameof(radius));
+            if (normals.Size != cloud.Size)
+                throw new ArgumentException("The normal cloud must have the same size as the input cloud.", nameof(normals));
+
+            var input = CloudAlgorithmInterop.GetPointer(cloud, nameof(cloud));
+            var count = cloud.Size;
+            var descriptors = new float[checked(count * PfhBinCount)];
+            var status = cloudComputePfh(input, normals.PointCloudNormalPointer, radius, descriptors, count);
+            GC.KeepAlive(cloud);
+            GC.KeepAlive(normals);
+            CloudAlgorithmInterop.CheckStatus(status, nameof(ComputePfh));
+            return descriptors;
+        }
+
+        /// <summary>Computes PFH descriptors from the values returned by EstimateNormals.</summary>
+        public static float[] ComputePfh(PointCloudXYZ cloud, PointNormal[] normals, double radius)
+        {
+            if (normals == null) throw new ArgumentNullException(nameof(normals));
+            if (cloud == null) throw new ArgumentNullException(nameof(cloud));
+            if (normals.Length != cloud.Size)
+                throw new ArgumentException("The normals must have one entry per point.", nameof(normals));
+
+            using (var normalCloud = normals.ToPointCloudNormal())
+            {
+                return ComputePfh(cloud, normalCloud, radius);
+            }
+        }
+
+        private static PointNormal[] ToPointNormals(float[] values, int count)
+        {
             var normals = new PointNormal[count];
             for (int point = 0; point < count; ++point)
             {
                 int offset = point * 4;
-                normals[point] = new PointNormal(values[offset], values[offset + 1], values[offset + 2], values[offset + 3]);
+                normals[point] = new PointNormal(
+                    values[offset], values[offset + 1], values[offset + 2], values[offset + 3]);
             }
             return normals;
         }

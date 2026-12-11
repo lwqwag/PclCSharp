@@ -31,6 +31,15 @@ PCL_CSHARP_EXPORT int __stdcall cloudProjectOnPlane(
 PCL_CSHARP_EXPORT int __stdcall cloudEstimateNormals(const pcl_csharp::Cloud* input, double radius, float* output, int count);
 PCL_CSHARP_EXPORT int __stdcall cloudEstimateFpfh(
     const pcl_csharp::Cloud* input, double normal_radius, double feature_radius, float* output, int count);
+
+PCL_CSHARP_EXPORT int __stdcall cloudEstimateNormalsIndices(
+    const pcl_csharp::Cloud* input, double radius, const int* indices, int index_count,
+    float* output, int output_count);
+PCL_CSHARP_EXPORT int __stdcall cloudComputePfh(
+    const pcl_csharp::Cloud* input, const void* normals, double radius, float* output, int count);
+PCL_CSHARP_EXPORT int __stdcall cloudEstimateNormalsIntegral(
+    const pcl_csharp::Cloud* input, double max_depth_change_factor, double normal_smoothing_size,
+    int depth_dependent, float* output, int count);
 PCL_CSHARP_EXPORT int __stdcall cloudDetectIssKeypoints(const pcl_csharp::Cloud* input, pcl_csharp::Cloud* output,
     double salient_radius, double non_max_radius, double threshold21, double threshold32, int min_neighbors);
 

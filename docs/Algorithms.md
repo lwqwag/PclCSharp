@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | 滤波 | `Filter.RemoveNonFinite`、`CropBox`、`RandomSample`、`ExtractIndices`、`ProjectOnPlane`；`Filter.VoxelDownSample` / `StatisticalOutlierRemoval` / `RadiusOutlierRemoval` / `PassThrough` / `CropBox` 的带字段重载；`Filter.BilateralFilter` | 写入调用方提供的点云；带字段重载支持 `XYZI`、`RGB`、`RGBA`、`PointNormal` 并保留字段；双边滤波仅支持 `XYZI`。 |
 | 条件滤波 | `PointCondition`、`Filter.ConditionalRemoval` | 用 `FieldComparison` 和 `ConditionAnd` / `ConditionOr` 组合条件；支持 `XYZ`、`XYZI`、`RGB`、`RGBA`、`PointNormal`。 |
-| 特征 | `Features.EstimateNormals`、`ComputeFpfh` | 按输入顺序返回法线及曲率，或每点 33 个连续的 FPFH 直方图值。 |
+| 特征 | `Features.EstimateNormals`（含 `indices` 重载）、`EstimateNormalsIntegral`、`ComputeFpfh`、`ComputePfh` | 法线/曲率（全量、索引子集、积分图），33 维 FPFH，125 维 PFH。 |
 | 关键点 | `Keypoints.DetectIss` | 写入 ISS 关键点的 XYZ 坐标。 |
 | 配准 | `Registration.IterativeClosestPoint`、`GeneralizedIterativeClosestPoint`、`NormalDistributionsTransform` | 写入配准后的源点云，返回收敛状态、适配分数和行优先的源到目标 4×4 矩阵。 |
 | 分割 | `Segmentation.ExtractGroundIndices` | 使用渐进形态学滤波返回地面点的零基索引。 |
@@ -98,6 +98,31 @@ using (var filtered = new PointCloudXYZI())
 `PointCondition.Field` 的字段名与 PCL 点类型注册字段一致：`XYZ` 用 `x/y/z`，`XYZI` 还可用 `intensity`，`PointNormal` 还可用 `normal_x/y/z` / `curvature`；`RGB` / `RGBA` 的 `r/g/b/a` 不是独立字段，通常只能用 `x/y/z` 或打包字段。条件的点类型必须与输入点云一致。
 
 `ComparisonOps` 提供 `GreaterThan` / `GreaterThanOrEqual` / `LessThan` / `LessThanOrEqual` / `Equal`（对应 PCL 的 `GT/GE/LT/LE/EQ`）。PCL `ConditionalRemoval` 没有 `negative`，需要取反时请组合条件；`keepOrganized` 会保留被过滤点的位置并写入用户值。
+
+## 特征变体
+
+```csharp
+// 只计算指定索引的法线，返回顺序与 indices 一致
+PointNormal[] subsetNormals = Features.EstimateNormals(cloud, radius: 0.05, indices: new[] { 0, 10, 20 });
+
+// PFH：每个点 125 个 bin，要求法线数量与点云一致
+PointNormal[] normals = Features.EstimateNormals(cloud, radius: 0.05);
+float[] pfh = Features.ComputePfh(cloud, normals, radius: 0.1);
+
+// 积分图法线：要求有序点云（Width/Height > 1）
+using (var organized = new PointCloudXYZ())
+{
+    Io.loadPcdFile("organized.pcd", organized.PointCloudXYZPointer);
+    PointNormal[] integralNormals = Features.EstimateNormalsIntegral(
+        organized, maxDepthChangeFactor: 0.02, normalSmoothingSize: 10.0, depthDependentSmoothing: true);
+}
+```
+
+`EstimateNormals(cloud, radius, indices)` 只计算指定点，输出长度等于 `indices.Length`；索引越界会抛异常。
+
+`EstimateNormalsIntegral` 使用 PCL `IntegralImageNormalEstimation`，输入必须是 `Width`/`Height` 均大于 1 的有序点云（可用 `ResizeOrganized` 构造，或从有序 PCD/PLY 加载）。按 PCL 的边界策略，边缘点可能返回 `NaN`。
+
+`ComputePfh` 返回 `125 × 点数` 的连续数组；也提供 `PointNormal[]` 重载。PFH 要求所有点都有有限法线，且法线数量与输入点云一致。
 
 ## 拟合系数与索引
 

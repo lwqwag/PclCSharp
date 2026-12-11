@@ -22,6 +22,7 @@ extern "C" __declspec(dllimport) int __stdcall countXyzI(void* cloud);
 extern "C" __declspec(dllimport) void __stdcall pushXyzI(void* cloud, double x, double y, double z, double intensity);
 extern "C" __declspec(dllimport) void __stdcall getXyzI(void* cloud, int index, double* values);
 extern "C" __declspec(dllimport) int __stdcall concatenateXyzI(const void* first, const void* second, void* output);
+extern "C" __declspec(dllimport) int __stdcall loadPcdFile(char* path, pcl::PointCloud<pcl::PointXYZ>* cloud);
 
 namespace
 {
@@ -673,6 +674,65 @@ namespace
         conditionDestroy(vertical);
     }
 
+
+    void featureVariants()
+    {
+        Cloud plane;
+        for (int x = 0; x < 7; ++x)
+            for (int y = 0; y < 7; ++y)
+                plane.emplace_back(x * 0.2f, y * 0.2f, 0.0f);
+
+        std::vector<float> normalValues(plane.size() * 4);
+        require(cloudEstimateNormals(&plane, 0.3, normalValues.data(), static_cast<int>(plane.size())) == 0,
+            "Normal estimation failed");
+
+        pcl::PointCloud<pcl::Normal> normals;
+        for (std::size_t i = 0; i < plane.size(); ++i)
+        {
+            pcl::Normal normal;
+            normal.normal_x = normalValues[i * 4];
+            normal.normal_y = normalValues[i * 4 + 1];
+            normal.normal_z = normalValues[i * 4 + 2];
+            normal.curvature = normalValues[i * 4 + 3];
+            normals.push_back(normal);
+        }
+
+        std::vector<float> pfh(plane.size() * 125);
+        require(cloudComputePfh(&plane, &normals, 0.5, pfh.data(), static_cast<int>(plane.size())) == 0,
+            "PFH computation failed");
+        require(std::all_of(pfh.begin(), pfh.end(), [](float value) { return std::isfinite(value); }),
+            "PFH produced non-finite values");
+
+        const int subset[3] = {0, 10, 20};
+        std::vector<float> subsetNormals(12);
+        require(cloudEstimateNormalsIndices(&plane, 0.3, subset, 3, subsetNormals.data(), 12) == 0,
+            "Indexed normal estimation failed");
+        require(std::all_of(subsetNormals.begin(), subsetNormals.end(),
+            [](float value) { return std::isfinite(value); }), "Indexed normals are not finite");
+
+        Cloud organized;
+        char samplePath[] = "../samples/data/pcd/milk_cartoon_all_small_clorox.pcd";
+        require(loadPcdFile(samplePath, &organized) == 1, "Failed to load the organized sample cloud");
+        require(organized.height > 1, "The sample cloud is not organized");
+
+        const int organizedCount = static_cast<int>(organized.size());
+        std::vector<float> integralNormals(static_cast<std::size_t>(organizedCount) * 4);
+        const int integralStatus = cloudEstimateNormalsIntegral(
+            &organized, 0.02, 10.0, 1, integralNormals.data(), organizedCount);
+        require(integralStatus == 0,
+            ("Integral image normal estimation failed with status " + std::to_string(integralStatus)).c_str());
+        int finiteIntegralNormals = 0;
+        for (int i = 0; i < organizedCount; ++i)
+        {
+            if (std::isfinite(integralNormals[i * 4]) &&
+                std::isfinite(integralNormals[i * 4 + 1]) &&
+                std::isfinite(integralNormals[i * 4 + 2]))
+                ++finiteIntegralNormals;
+        }
+        require(finiteIntegralNormals > 0,
+            ("Integral normals are all invalid (" + std::to_string(finiteIntegralNormals) + ")").c_str());
+    }
+
     struct TestCase
     {
         std::string_view name;
@@ -697,6 +757,7 @@ namespace
         { "search_index", searchIndex },
         { "pcd_fields_write", pcdFieldsWrite },
         { "conditional_removal", conditionalFiltering },
+        { "feature_variants", featureVariants },
         { "typed_filters", typedFilters },
         { "typed_point_clouds", typedPointClouds },
         { "invalid_input", invalidInput },
