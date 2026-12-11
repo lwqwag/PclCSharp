@@ -52,6 +52,12 @@ namespace PclCSharp
             return normals;
         }
 
+        /// <summary>Estimates normals and returns them as a normal cloud.</summary>
+        public static PointCloudNormal EstimateNormalCloud(PointCloudXYZ cloud, double radius)
+        {
+            return EstimateNormals(cloud, radius).ToPointCloudNormal();
+        }
+
         /// <summary>Computes 33 FPFH bins per point, packed consecutively in input order.</summary>
         /// <remarks>Use a normal radius that produces finite normals at every point.</remarks>
         public static float[] ComputeFpfh(PointCloudXYZ cloud, double normalRadius, double featureRadius)

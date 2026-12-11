@@ -15,7 +15,7 @@
 | 搜索索引 | `KdTreeIndex`、`OctreeIndex`、`OctreeSearch.VoxelSearch` | 构建一次索引后复用 KNN/半径查询；`OctreeIndex` 还支持体素内搜索。 |
 | 离群点 | `Filter.StatisticalOutlierRemoval`、`RadiusOutlierRemoval` | 支持 `negative`，把被剔除的点写入输出。 |
 | 有序点云 | `PointCloudXYZ.Width` / `Height`（可写）、`SetSize`、`ResizeOrganized`、`IsDense`、`GetIndex` | 构造并访问 `Width × Height` 的有序点云。 |
-| 带字段点云 | `PointCloudXYZI`、`PointCloudXYZRGB` | 保留 intensity / RGB 的 PCD、PLY 读写，可与 `PointCloudXYZ` 互转。 |
+| 带字段点云 | `PointCloudXYZI`、`PointCloudXYZRGB`、`PointCloudXYZRGBA`、`PointCloudNormal` | 保留 intensity / RGB / RGBA / 法线的 PCD、PLY 读写，可与 `PointCloudXYZ` 互转。 |
 | PCD 字段 | `PcdFields.Load`、`PcdFields.Fields`、`GetFloatField` / `GetIntField` | 不转换成固定类型，直接读取 PCD 的任意字段（如 intensity、rgb、法线等）。 |
 | 网格 | `PolygonMesh.Load` / `Save`、`GetVertices` / `GetPolygons`、`SetVertices` / `AddPolygon` | OBJ / PLY / STL 网格读写，支持迭代多边形并重新组装网格。 |
 
@@ -122,6 +122,30 @@ var fromXyz = PointCloudXYZRGB.FromXyz(xyz);
 `PointCloudXYZI` / `PointCloudXYZRGB` 支持 PCD 和 PLY 读写；`FromXyz` 默认把 intensity 设为 0、颜色设为白色。
 
 ```csharp
+using (var rgba = new PointCloudXYZRGBA())
+{
+    rgba.Push(0, 0, 0, red: 255, green: 0, blue: 0, alpha: 128);
+    rgba.Save("rgba.pcd");
+    using (var loaded = new PointCloudXYZRGBA("rgba.pcd"))
+        loaded.GetPointValues(0, out _, out _, out _, out byte r, out byte g, out byte b, out byte a);
+}
+
+PointNormal[] estimated = Features.EstimateNormals(cloud, radius: 0.05);
+using (PointCloudNormal normalCloud = estimated.ToPointCloudNormal())
+{
+    normalCloud.Save("normals.pcd");
+    PointNormal[] roundTrip = normalCloud.ToPointNormals();
+}
+
+using (PointCloudNormal normalCloud = Features.EstimateNormalCloud(cloud, radius: 0.05))
+{
+    normalCloud.GetPointValues(0, out double nx, out double ny, out double nz, out double curvature);
+}
+```
+
+`PointCloudNormal` 包装 PCL 的 `Normal`（`normal_x`、`normal_y`、`normal_z`、`curvature`），支持 PCD/PLY 读写和 `float[]` 批量导入/导出。它的点数与配套的 XYZ 点云按索引对应；`Features.EstimateNormalCloud` / `NormalCloudExtensions` 负责在 `PointNormal[]` 与法线云之间转换。
+
+```csharp
 using (PcdFields fields = PcdFields.Load("cloud.pcd"))
 {
     foreach (PcdField field in fields.Fields)
@@ -155,7 +179,7 @@ output.Save("triangle.ply");
 
 ## 资源释放
 
-`PointCloudXYZ`、`PointCloudXYZI`、`PointCloudXYZRGB`、`PointIndices`、`KdTreeIndex`、`OctreeIndex`、`PcdFields`、`PolygonMesh` 都实现了 `IDisposable`，内部用 `SafeHandle` 管理 native 指针：
+`PointCloudXYZ`、`PointCloudXYZI`、`PointCloudXYZRGB`、`PointCloudXYZRGBA`、`PointCloudNormal`、`PointIndices`、`KdTreeIndex`、`OctreeIndex`、`PcdFields`、`PolygonMesh` 都实现了 `IDisposable`，内部用 `SafeHandle` 管理 native 指针：
 
 ```csharp
 using (var cloud = new PointCloudXYZ())

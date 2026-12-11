@@ -5,6 +5,7 @@ project(PointCloudDll CXX)
 set(SOURCES
     PointCloud.cpp
     PointTypes.cpp
+    PointTypesExtra.cpp
 )
 
 add_library(PointCloudDll SHARED ${SOURCES})
