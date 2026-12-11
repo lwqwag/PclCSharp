@@ -14,6 +14,7 @@ set(SOURCES
     cloud_search_index.cpp
     cloud_segmentation.cpp
     cloud_surface.cpp
+    cloud_typed_filters.cpp
     cloud_transform.cpp
     consensus_models.cpp
     filter.cpp

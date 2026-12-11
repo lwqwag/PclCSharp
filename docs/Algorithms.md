@@ -4,7 +4,7 @@
 
 | 模块 | API | 结果 |
 | --- | --- | --- |
-| 滤波 | `Filter.RemoveNonFinite`、`CropBox`、`RandomSample`、`ExtractIndices`、`ProjectOnPlane` | 写入调用方提供的 `PointCloudXYZ`。`CropBox` 和 `ExtractIndices` 支持取补集。 |
+| 滤波 | `Filter.RemoveNonFinite`、`CropBox`、`RandomSample`、`ExtractIndices`、`ProjectOnPlane`；`Filter.VoxelDownSample` / `StatisticalOutlierRemoval` / `RadiusOutlierRemoval` / `PassThrough` / `CropBox` 的带字段重载 | 写入调用方提供的点云；带字段重载支持 `XYZI`、`RGB`、`RGBA`、`PointNormal` 并保留字段。 |
 | 特征 | `Features.EstimateNormals`、`ComputeFpfh` | 按输入顺序返回法线及曲率，或每点 33 个连续的 FPFH 直方图值。 |
 | 关键点 | `Keypoints.DetectIss` | 写入 ISS 关键点的 XYZ 坐标。 |
 | 配准 | `Registration.IterativeClosestPoint`、`GeneralizedIterativeClosestPoint`、`NormalDistributionsTransform` | 写入配准后的源点云，返回收敛状态、适配分数和行优先的源到目标 4×4 矩阵。 |
@@ -47,6 +47,28 @@ if (match.Converged)
 ```
 
 半径、距离、分辨率和步长均使用点坐标的单位。法线估计在邻域无法定义法线时返回 `NaN`。FPFH 要求所有点都能估计出有限法线，且特征半径大于法线估计半径。GICP 的两组点云各自至少需要 4 个点，并满足 `correspondenceNeighbors` 的邻域数量。配准的初始矩阵与返回矩阵均按行优先排列，平移分量位于索引 3、7、11。
+
+## 带字段滤波
+
+```csharp
+using (var downsampled = new PointCloudXYZI())
+{
+    Filter.VoxelDownSample(intensityCloud, downsampled, leafSize: 0.05);
+    downsampled.Save("downsampled.pcd");
+}
+
+using (var cropped = new PointCloudXYZRGB())
+{
+    Filter.CropBox(colorCloud, cropped, 0, -1, -1, 1, 1, 1);
+
+    using (var inliers = new PointCloudXYZRGB())
+        Filter.StatisticalOutlierRemoval(cropped, inliers, meanK: 20, stddevMultiplier: 1.0f);
+}
+```
+
+`Filter` 为 `PointCloudXYZI`、`PointCloudXYZRGB`、`PointCloudXYZRGBA`、`PointCloudPointNormal` 提供 `VoxelDownSample`、`StatisticalOutlierRemoval`、`RadiusOutlierRemoval`、`PassThrough`、`CropBox` 重载；输出保留 intensity、颜色、法线等字段。`PassThrough` 的字段名可以是 `x` / `y` / `z`（`XYZI` 也支持 `intensity`），统计和半径滤波支持 `negative`。
+
+`PointCloudNormal` 只包含法线分量、没有 XYZ 坐标，因此没有这些几何滤波重载；需要同时保留位置时请使用 `PointCloudPointNormal`。
 
 ## 拟合系数与索引
 

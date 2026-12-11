@@ -95,6 +95,19 @@ PCL_CSHARP_EXPORT int __stdcall pcdFieldsSetField(
     void* handle, const char* name, const unsigned char* data, int data_size, int datatype, int count);
 PCL_CSHARP_EXPORT int __stdcall pcdFieldsRemoveField(void* handle, const char* name);
 
+/* Field-preserving filters for XYZI, XYZRGB, XYZRGBA and PointNormal clouds. */
+PCL_CSHARP_EXPORT int __stdcall typedFilterVoxel(
+    void* input, void* output, int kind, double leaf_size);
+PCL_CSHARP_EXPORT int __stdcall typedFilterStatistical(
+    void* input, void* output, int kind, int mean_k, float stddev_multiplier, int negative);
+PCL_CSHARP_EXPORT int __stdcall typedFilterRadius(
+    void* input, void* output, int kind, double radius, int min_neighbors, int negative);
+PCL_CSHARP_EXPORT int __stdcall typedFilterPassThrough(
+    void* input, void* output, int kind, const char* field_name, double limit_min, double limit_max);
+PCL_CSHARP_EXPORT int __stdcall typedFilterCropBox(
+    void* input, void* output, int kind,
+    double min_x, double min_y, double min_z, double max_x, double max_y, double max_z, int negative);
+
 /* Polygon mesh (PCL PolygonMesh) handling and OBJ/PLY/STL IO. */
 PCL_CSHARP_EXPORT void* __stdcall meshCreate();
 PCL_CSHARP_EXPORT void __stdcall meshDestroy(void* handle);

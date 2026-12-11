@@ -17,7 +17,7 @@ PclCSharp provides .NET bindings for [PCL (Point Cloud Library)](https://pointcl
 | --- | --- |
 | Point types | `PointCloudXYZ`, `PointCloudXYZI`, `PointCloudXYZRGB`, `PointCloudXYZRGBA`, `PointCloudNormal`, `PointCloudPointNormal`, `PointIndices` |
 | File IO | Read PCD/PLY/TXT point clouds, write PCD/PLY; read/write OBJ/PLY/STL meshes; `PcdFields` reads, adds, updates and removes arbitrary PCD fields and writes them back (intensity, rgb, normals, custom fields) |
-| Filters | non-finite removal, CropBox, random sampling, index extraction, plane projection; uniform/voxel/approximate voxel downsampling; pass-through, statistical/radius outlier removal (with `negative`), sigma filter |
+| Filters | non-finite removal, CropBox, random sampling, index extraction, plane projection; uniform/voxel/approximate voxel downsampling; pass-through, statistical/radius outlier removal (with `negative`), sigma filter; field-preserving voxel/statistical/radius/pass-through/CropBox overloads for XYZI/RGB/RGBA/PointNormal |
 | Features and keypoints | normals, FPFH; ISS keypoints |
 | Registration | ICP, GICP, NDT (initial transform, convergence state, fitness score) |
 | Segmentation and fitting | ground extraction, region growing, Euclidean clustering; plane/line/sphere RANSAC |
@@ -136,7 +136,7 @@ See [docs/Release.md](docs/Release.md) (currently Chinese).
 
 - Windows x64 only; no Linux/macOS build.
 - PCL's `visualization` module, OpenNI grabbers and `on_nurbs` are not part of the current build, so there are no `PCLVisualizer` / `CloudViewer` / grabber / NURBS APIs. Visualization uses WPF + HelixToolkit.
-- High-level filter and algorithm entry points accept `PointCloudXYZ` only; `XYZI` / `RGB` / `RGBA` / `Normal` / `PointNormal` are primarily containers and file-IO types that must be converted or processed per index.
+- High-level algorithm entry points still use `PointCloudXYZ`; `XYZI` / `RGB` / `RGBA` / `PointNormal` add field-preserving overloads for common filters, while other algorithms need conversion. `PointCloudNormal` has no XYZ coordinates and cannot be filtered geometrically.
 - The `PointCloudXYZ` overload of `PointClouds.Concatenate` merges coordinates only; the `XYZI` / `RGB` / `RGBA` / `Normal` / `PointNormal` overloads preserve their fields.
 - `PcdFields` cannot be used directly as filter/algorithm input; build a `PointCloudXYZ` or a typed container from its fields first.
 - Native file IO uses narrow-character paths; non-ASCII paths depend on the system ANSI code page. Use a short path or convert explicitly when strict Unicode paths are required.
