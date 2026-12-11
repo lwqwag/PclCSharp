@@ -20,6 +20,30 @@ namespace PclCSharp
         public float Curvature { get; }
     }
 
+    /// <summary>PCL local reference frame: three axis vectors stored row-major.</summary>
+    public readonly struct ReferenceFrame
+    {
+        public ReferenceFrame(
+            float xAxisX, float xAxisY, float xAxisZ,
+            float yAxisX, float yAxisY, float yAxisZ,
+            float zAxisX, float zAxisY, float zAxisZ)
+        {
+            XAxisX = xAxisX; XAxisY = xAxisY; XAxisZ = xAxisZ;
+            YAxisX = yAxisX; YAxisY = yAxisY; YAxisZ = yAxisZ;
+            ZAxisX = zAxisX; ZAxisY = zAxisY; ZAxisZ = zAxisZ;
+        }
+
+        public float XAxisX { get; }
+        public float XAxisY { get; }
+        public float XAxisZ { get; }
+        public float YAxisX { get; }
+        public float YAxisY { get; }
+        public float YAxisZ { get; }
+        public float ZAxisX { get; }
+        public float ZAxisY { get; }
+        public float ZAxisZ { get; }
+    }
+
     public static class Features
     {
         public const int FpfhBinCount = 33;
@@ -45,6 +69,14 @@ namespace PclCSharp
         private static extern int cloudEstimateNormalsIntegral(
             IntPtr input, double maxDepthChangeFactor, double normalSmoothingSize,
             int depthDependent, [Out] float[] output, int count);
+
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+        private static extern int cloudComputeBoard(
+            IntPtr input, IntPtr normals, double radius, [Out] float[] output, int count);
+
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+        private static extern int cloudComputeShot352(
+            IntPtr input, IntPtr normals, double radius, [Out] float[] output, int count);
 
         /// <summary>Estimates a normal and curvature for each point, in input order.</summary>
         /// <remarks>PCL returns NaN components where a neighborhood cannot define a normal.</remarks>
@@ -138,6 +170,60 @@ namespace PclCSharp
             {
                 return ComputePfh(cloud, normalCloud, radius);
             }
+        }
+
+        /// <summary>Computes BOARD local reference frames for every point.</summary>
+        public static ReferenceFrame[] ComputeBoardReferenceFrames(
+            PointCloudXYZ cloud, PointCloudNormal normals, double radius)
+        {
+            if (cloud == null) throw new ArgumentNullException(nameof(cloud));
+            if (normals == null) throw new ArgumentNullException(nameof(normals));
+            CloudAlgorithmInterop.Positive(radius, nameof(radius));
+            if (double.IsInfinity(radius))
+                throw new ArgumentOutOfRangeException(nameof(radius));
+            if (normals.Size != cloud.Size)
+                throw new ArgumentException("The normal cloud must match the input cloud size.", nameof(normals));
+
+            var input = CloudAlgorithmInterop.GetPointer(cloud, nameof(cloud));
+            var count = cloud.Size;
+            var values = new float[checked(count * 9)];
+            var status = cloudComputeBoard(input, normals.PointCloudNormalPointer, radius, values, count);
+            GC.KeepAlive(cloud);
+            GC.KeepAlive(normals);
+            CloudAlgorithmInterop.CheckStatus(status, nameof(ComputeBoardReferenceFrames));
+
+            var frames = new ReferenceFrame[count];
+            for (var i = 0; i < count; ++i)
+            {
+                var offset = i * 9;
+                frames[i] = new ReferenceFrame(
+                    values[offset], values[offset + 1], values[offset + 2],
+                    values[offset + 3], values[offset + 4], values[offset + 5],
+                    values[offset + 6], values[offset + 7], values[offset + 8]);
+            }
+            return frames;
+        }
+
+        /// <summary>Computes a 352-bin SHOT descriptor per point; BOARD reference frames are computed internally.</summary>
+        public static float[] ComputeShot352(PointCloudXYZ cloud, PointCloudNormal normals, double radius)
+        {
+            if (cloud == null) throw new ArgumentNullException(nameof(cloud));
+            if (normals == null) throw new ArgumentNullException(nameof(normals));
+            CloudAlgorithmInterop.Positive(radius, nameof(radius));
+            if (double.IsInfinity(radius))
+                throw new ArgumentOutOfRangeException(nameof(radius));
+            if (normals.Size != cloud.Size)
+                throw new ArgumentException("The normal cloud must match the input cloud size.", nameof(normals));
+
+            var input = CloudAlgorithmInterop.GetPointer(cloud, nameof(cloud));
+            var count = cloud.Size;
+            var descriptors = new float[checked(count * 352)];
+            var status = cloudComputeShot352(
+                input, normals.PointCloudNormalPointer, radius, descriptors, count);
+            GC.KeepAlive(cloud);
+            GC.KeepAlive(normals);
+            CloudAlgorithmInterop.CheckStatus(status, nameof(ComputeShot352));
+            return descriptors;
         }
 
         private static PointNormal[] ToPointNormals(float[] values, int count)

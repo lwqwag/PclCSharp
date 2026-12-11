@@ -1,8 +1,10 @@
 #include "cloud_algorithms.h"
 
+#include <pcl/features/board.h>
 #include <pcl/features/fpfh.h>
 #include <pcl/features/integral_image_normal.h>
 #include <pcl/features/pfh.h>
+#include <pcl/features/shot.h>
 #include <pcl/features/normal_3d.h>
 #include <pcl/keypoints/iss_3d.h>
 #include <pcl/search/kdtree.h>
@@ -246,6 +248,108 @@ PCL_CSHARP_EXPORT int __stdcall cloudEstimateNormalsIntegral(
             *output++ = normal.normal_z;
             *output++ = normal.curvature;
         }
+        return 0;
+    }
+    catch (...)
+    {
+        return algorithm_failed;
+    }
+}
+
+namespace
+{
+    using ReferenceFrameCloud = pcl::PointCloud<pcl::ReferenceFrame>;
+
+    ReferenceFrameCloud::Ptr computeBoardFrames(
+        const Cloud::ConstPtr& input, const NormalCloud::Ptr& normals, double radius)
+    {
+        pcl::BOARDLocalReferenceFrameEstimation<pcl::PointXYZ, pcl::Normal, pcl::ReferenceFrame> estimator;
+        estimator.setInputCloud(input);
+        estimator.setInputNormals(normals);
+        estimator.setRadiusSearch(static_cast<float>(radius));
+
+        ReferenceFrameCloud::Ptr frames(new ReferenceFrameCloud);
+        estimator.compute(*frames);
+        return frames;
+    }
+}
+
+PCL_CSHARP_EXPORT int __stdcall cloudComputeBoard(
+    const Cloud* input, const void* normals_pointer, double radius, float* output, int count)
+{
+    const auto* normals = static_cast<const NormalCloud*>(normals_pointer);
+    if (!input || !normals || radius <= 0.0 || !std::isfinite(radius) || count < 0 ||
+        input->size() != static_cast<std::size_t>(count) ||
+        normals->size() != input->size() ||
+        (count > 0 && !output) ||
+        !hasFinitePoints(*input))
+        return invalid_argument;
+    if (count == 0)
+        return 0;
+
+    try
+    {
+        NormalCloud::Ptr normalCopy(new NormalCloud(*normals));
+        if (!std::all_of(normalCopy->begin(), normalCopy->end(),
+            [](const pcl::Normal& normal) { return pcl::isFinite(normal); }))
+            return invalid_argument;
+
+        const auto frames = computeBoardFrames(view(input), normalCopy, radius);
+        if (frames->size() != input->size())
+            return algorithm_failed;
+
+        for (const auto& frame : *frames)
+        {
+            for (int i = 0; i < 9; ++i)
+                *output++ = frame.rf[i];
+        }
+        return 0;
+    }
+    catch (...)
+    {
+        return algorithm_failed;
+    }
+}
+
+PCL_CSHARP_EXPORT int __stdcall cloudComputeShot352(
+    const Cloud* input, const void* normals_pointer, double radius, float* output, int count)
+{
+    const auto* normals = static_cast<const NormalCloud*>(normals_pointer);
+    if (!input || !normals || radius <= 0.0 || !std::isfinite(radius) || count < 0 ||
+        input->size() != static_cast<std::size_t>(count) ||
+        normals->size() != input->size() ||
+        (count > 0 && !output) ||
+        !hasFinitePoints(*input))
+        return invalid_argument;
+    if (count == 0)
+        return 0;
+
+    try
+    {
+        const auto source = view(input);
+        NormalCloud::Ptr normalCopy(new NormalCloud(*normals));
+        if (!std::all_of(normalCopy->begin(), normalCopy->end(),
+            [](const pcl::Normal& normal) { return pcl::isFinite(normal); }))
+            return invalid_argument;
+
+        const auto frames = computeBoardFrames(source, normalCopy, radius);
+        if (frames->size() != source->size())
+            return algorithm_failed;
+
+        pcl::SHOTEstimation<pcl::PointXYZ, pcl::Normal, pcl::SHOT352, pcl::ReferenceFrame> estimator;
+        estimator.setInputCloud(source);
+        estimator.setInputNormals(normalCopy);
+        estimator.setInputReferenceFrames(frames);
+        estimator.setRadiusSearch(static_cast<float>(radius));
+        estimator.setLRFRadius(static_cast<float>(radius));
+
+        pcl::PointCloud<pcl::SHOT352> descriptors;
+        estimator.compute(descriptors);
+        if (descriptors.size() != source->size())
+            return algorithm_failed;
+
+        for (const auto& descriptor : descriptors)
+            output = std::copy_n(descriptor.descriptor, 352, output);
         return 0;
     }
     catch (...)

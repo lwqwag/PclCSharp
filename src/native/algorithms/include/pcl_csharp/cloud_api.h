@@ -40,6 +40,32 @@ PCL_CSHARP_EXPORT int __stdcall cloudComputePfh(
 PCL_CSHARP_EXPORT int __stdcall cloudEstimateNormalsIntegral(
     const pcl_csharp::Cloud* input, double max_depth_change_factor, double normal_smoothing_size,
     int depth_dependent, float* output, int count);
+PCL_CSHARP_EXPORT int __stdcall hough3DGrouping(
+    const pcl_csharp::Cloud* model, const void* model_normals,
+    const pcl_csharp::Cloud* scene, const void* scene_normals,
+    const int* query, const int* match, const float* distances, int correspondence_count,
+    double rf_radius, double hough_threshold,
+    int* cluster_offsets, int offset_capacity,
+    int* cluster_query, int* cluster_match, float* cluster_distances, int correspondence_capacity,
+    float* transforms, int transform_capacity);
+PCL_CSHARP_EXPORT int __stdcall geometricConsistencyGrouping(
+    const pcl_csharp::Cloud* model, const pcl_csharp::Cloud* scene,
+    const int* query, const int* match, const float* distances, int correspondence_count,
+    double gc_size, int gc_threshold,
+    int* cluster_offsets, int offset_capacity,
+    int* cluster_query, int* cluster_match, float* cluster_distances, int correspondence_capacity,
+    float* transforms, int transform_capacity);
+
+PCL_CSHARP_EXPORT int __stdcall cloudUniformSampling(
+    const pcl_csharp::Cloud* input, double radius, pcl_csharp::Cloud* output);
+PCL_CSHARP_EXPORT int __stdcall cloudUniformSamplingIndices(
+    const pcl_csharp::Cloud* input, double radius, int* indices, int capacity);
+
+PCL_CSHARP_EXPORT int __stdcall cloudComputeBoard(
+    const pcl_csharp::Cloud* input, const void* normals, double radius, float* output, int count);
+PCL_CSHARP_EXPORT int __stdcall cloudComputeShot352(
+    const pcl_csharp::Cloud* input, const void* normals, double radius, float* output, int count);
+
 PCL_CSHARP_EXPORT int __stdcall cloudDetectIssKeypoints(const pcl_csharp::Cloud* input, pcl_csharp::Cloud* output,
     double salient_radius, double non_max_radius, double threshold21, double threshold32, int min_neighbors);
 

@@ -6,8 +6,9 @@
 | --- | --- | --- |
 | 滤波 | `Filter.RemoveNonFinite`、`CropBox`、`RandomSample`、`ExtractIndices`、`ProjectOnPlane`；`Filter.VoxelDownSample` / `StatisticalOutlierRemoval` / `RadiusOutlierRemoval` / `PassThrough` / `CropBox` 的带字段重载；`Filter.BilateralFilter` | 写入调用方提供的点云；带字段重载支持 `XYZI`、`RGB`、`RGBA`、`PointNormal` 并保留字段；双边滤波仅支持 `XYZI`。 |
 | 条件滤波 | `PointCondition`、`Filter.ConditionalRemoval` | 用 `FieldComparison` 和 `ConditionAnd` / `ConditionOr` 组合条件；支持 `XYZ`、`XYZI`、`RGB`、`RGBA`、`PointNormal`。 |
-| 特征 | `Features.EstimateNormals`（含 `indices` 重载）、`EstimateNormalsIntegral`、`ComputeFpfh`、`ComputePfh` | 法线/曲率（全量、索引子集、积分图），33 维 FPFH，125 维 PFH。 |
-| 关键点 | `Keypoints.DetectIss` | 写入 ISS 关键点的 XYZ 坐标。 |
+| 特征 | `Features.EstimateNormals`（含 `indices` 重载）、`EstimateNormalsIntegral`、`ComputeFpfh`、`ComputePfh`、`ComputeBoardReferenceFrames`、`ComputeShot352` | 法线/曲率（全量、索引子集、积分图）、FPFH（33）、PFH（125）、BOARD 参考系、SHOT（352）。 |
+| 关键点 | `Keypoints.DetectIss`、`Keypoints.UniformSampling` / `UniformSamplingIndices` | ISS 关键点，或 PCL UniformSampling 的采样点云/索引。 |
+| 识别 | `Correspondence`、`Recognition.GeometricConsistencyGrouping`、`Recognition.Hough3DGrouping` | 按对应关系聚类，返回 `Correspondence[][]` 和每个聚类的 4×4 变换。 |
 | 配准 | `Registration.IterativeClosestPoint`、`GeneralizedIterativeClosestPoint`、`NormalDistributionsTransform` | 写入配准后的源点云，返回收敛状态、适配分数和行优先的源到目标 4×4 矩阵。 |
 | 分割 | `Segmentation.ExtractGroundIndices` | 使用渐进形态学滤波返回地面点的零基索引。 |
 | 模型拟合 | `SampleConsensus.FitModel` | 使用 RANSAC 拟合平面、直线或球面，返回系数和内点索引。 |
@@ -123,6 +124,36 @@ using (var organized = new PointCloudXYZ())
 `EstimateNormalsIntegral` 使用 PCL `IntegralImageNormalEstimation`，输入必须是 `Width`/`Height` 均大于 1 的有序点云（可用 `ResizeOrganized` 构造，或从有序 PCD/PLY 加载）。按 PCL 的边界策略，边缘点可能返回 `NaN`。
 
 `ComputePfh` 返回 `125 × 点数` 的连续数组；也提供 `PointNormal[]` 重载。PFH 要求所有点都有有限法线，且法线数量与输入点云一致。
+
+## SHOT / BOARD 与对应关系分组
+
+```csharp
+PointNormal[] normals = Features.EstimateNormals(model, 0.05);
+using (PointCloudNormal normalCloud = normals.ToPointCloudNormal())
+{
+    ReferenceFrame[] frames = Features.ComputeBoardReferenceFrames(model, normalCloud, 0.05);
+    float[] shot = Features.ComputeShot352(model, normalCloud, 0.05); // 352 × 点数
+}
+
+var correspondences = new[]
+{
+    new Correspondence(queryIndex: 0, matchIndex: 10),
+    new Correspondence(queryIndex: 1, matchIndex: 11),
+    // ...
+};
+
+GroupingResult result = Recognition.GeometricConsistencyGrouping(
+    model, scene, correspondences, gcSize: 0.01, gcThreshold: 3);
+```
+
+`ComputeShot352` 内部用 BOARD 计算局部参考系，返回 `352 × 点数` 的连续数组；`ComputeBoardReferenceFrames` 返回每个点的 9 个轴分量。SHOT 对无法定义参考系的点会输出非有限值，调用方应按需过滤。
+
+`Correspondence` 只有 `QueryIndex`（模型索引）、`MatchIndex`（场景索引）和 `Distance`。`GeometricConsistencyGrouping` / `Hough3DGrouping` 返回 `GroupingResult`：
+
+- `Clusters`：每个聚类的对应关系数组
+- `Transformations`：每个聚类的行优先 4×4 变换
+
+`Hough3DGrouping` 额外需要模型/场景法线，内部会计算 BOARD 参考系；对退化或对应关系不足的输入可能返回 0 个聚类。
 
 ## 拟合系数与索引
 

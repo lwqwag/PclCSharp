@@ -10,6 +10,8 @@ set(SOURCES
     cloud_mesh.cpp
     cloud_pcd_fields.cpp
     cloud_conditions.cpp
+    cloud_keypoints.cpp
+    cloud_recognition.cpp
     cloud_filters.cpp
     cloud_registration.cpp
     cloud_search_index.cpp

@@ -697,6 +697,29 @@ namespace
             normals.push_back(normal);
         }
 
+        std::vector<float> board(plane.size() * 9);
+        require(cloudComputeBoard(&plane, &normals, 0.3, board.data(), static_cast<int>(plane.size())) == 0,
+            "BOARD reference frame estimation failed");
+        int finiteBoard = 0;
+        for (std::size_t i = 0; i < plane.size(); ++i)
+        {
+            if (std::isfinite(board[i * 9]) && std::isfinite(board[i * 9 + 1]) &&
+                std::isfinite(board[i * 9 + 2]))
+                ++finiteBoard;
+        }
+        require(finiteBoard > 0, "BOARD produced no finite reference frames");
+
+        std::vector<float> shot(plane.size() * 352);
+        require(cloudComputeShot352(&plane, &normals, 0.3, shot.data(), static_cast<int>(plane.size())) == 0,
+            "SHOT352 computation failed");
+        int finiteShot = 0;
+        for (std::size_t i = 0; i < plane.size(); ++i)
+        {
+            if (std::isfinite(shot[i * 352]))
+                ++finiteShot;
+        }
+        require(finiteShot > 0, "SHOT352 produced no finite descriptors");
+
         std::vector<float> pfh(plane.size() * 125);
         require(cloudComputePfh(&plane, &normals, 0.5, pfh.data(), static_cast<int>(plane.size())) == 0,
             "PFH computation failed");
@@ -733,6 +756,104 @@ namespace
             ("Integral normals are all invalid (" + std::to_string(finiteIntegralNormals) + ")").c_str());
     }
 
+
+    void uniformSampling()
+    {
+        Cloud cloud;
+        for (int i = 0; i < 10; ++i)
+            cloud.emplace_back(i * 0.1f, 0.0f, 0.0f);
+
+        Cloud sampled;
+        require(cloudUniformSampling(&cloud, 0.25, &sampled) == 0, "Uniform sampling failed");
+        require(!sampled.empty() && sampled.size() < cloud.size(), "Uniform sampling returned an unexpected size");
+
+        int indices[10] = {};
+        const int count = cloudUniformSamplingIndices(&cloud, 0.25, indices, 10);
+        require(count > 0 && count <= 10, "Uniform sampling indices failed");
+        for (int i = 0; i < count; ++i)
+            require(indices[i] >= 0 && static_cast<std::size_t>(indices[i]) < cloud.size(),
+                "Uniform sampling index is out of range");
+    }
+
+    void grouping()
+    {
+        Cloud model;
+        model.emplace_back(0.0f, 0.0f, 0.0f);
+        model.emplace_back(1.0f, 0.0f, 0.0f);
+        model.emplace_back(1.0f, 1.0f, 0.0f);
+        model.emplace_back(0.0f, 1.0f, 0.0f);
+        Cloud scene = model;
+
+        const int query[4] = {0, 1, 2, 3};
+        const int match[4] = {0, 1, 2, 3};
+        const float distances[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+
+        int offsets[5] = {};
+        int clusterQuery[4] = {};
+        int clusterMatch[4] = {};
+        float clusterDistances[4] = {};
+        float transforms[64] = {};
+
+        const int gcClusters = geometricConsistencyGrouping(
+            &model, &scene, query, match, distances, 4, 0.01, 3,
+            offsets, 5, clusterQuery, clusterMatch, clusterDistances, 4, transforms, 64);
+        require(gcClusters >= 0, "Geometric consistency grouping failed");
+        if (gcClusters > 0)
+        {
+            require(offsets[0] == 0 && offsets[gcClusters] > 0 && offsets[gcClusters] <= 4,
+                "Geometric consistency grouping produced invalid offsets");
+        }
+
+        Cloud houghModel;
+        for (int x = 0; x < 5; ++x)
+            for (int y = 0; y < 5; ++y)
+                houghModel.emplace_back(x * 0.2f, y * 0.2f, 0.0f);
+        Cloud houghScene = houghModel;
+
+        const int houghCount = static_cast<int>(houghModel.size());
+        std::vector<int> houghQuery(houghCount);
+        std::vector<int> houghMatch(houghCount);
+        std::vector<float> houghDistances(houghCount, 0.0f);
+        for (int i = 0; i < houghCount; ++i)
+        {
+            houghQuery[i] = i;
+            houghMatch[i] = i;
+        }
+
+        pcl::PointCloud<pcl::Normal> modelNormals;
+        pcl::PointCloud<pcl::Normal> sceneNormals;
+        for (int i = 0; i < houghCount; ++i)
+        {
+            pcl::Normal normal;
+            normal.normal_x = 0.0f;
+            normal.normal_y = 0.0f;
+            normal.normal_z = 1.0f;
+            normal.curvature = 0.0f;
+            modelNormals.push_back(normal);
+            sceneNormals.push_back(normal);
+        }
+
+        std::vector<int> houghOffsets(houghCount + 1);
+        std::vector<int> houghClusterQuery(houghCount);
+        std::vector<int> houghClusterMatch(houghCount);
+        std::vector<float> houghClusterDistances(houghCount);
+        std::vector<float> houghTransforms(houghCount * 16);
+        const int houghClusters = hough3DGrouping(
+            &houghModel, &modelNormals, &houghScene, &sceneNormals,
+            houghQuery.data(), houghMatch.data(), houghDistances.data(), houghCount, 0.5, 1.0,
+            houghOffsets.data(), houghCount + 1,
+            houghClusterQuery.data(), houghClusterMatch.data(), houghClusterDistances.data(), houghCount,
+            houghTransforms.data(), houghCount * 16);
+        require(houghClusters >= 0,
+            ("Hough3D grouping failed with status " + std::to_string(houghClusters)).c_str());
+        if (houghClusters > 0)
+        {
+            require(houghOffsets[0] == 0 && houghOffsets[houghClusters] > 0 &&
+                houghOffsets[houghClusters] <= houghCount,
+                "Hough3D grouping produced invalid offsets");
+        }
+    }
+
     struct TestCase
     {
         std::string_view name;
@@ -758,6 +879,8 @@ namespace
         { "pcd_fields_write", pcdFieldsWrite },
         { "conditional_removal", conditionalFiltering },
         { "feature_variants", featureVariants },
+        { "uniform_sampling", uniformSampling },
+        { "grouping", grouping },
         { "typed_filters", typedFilters },
         { "typed_point_clouds", typedPointClouds },
         { "invalid_input", invalidInput },
