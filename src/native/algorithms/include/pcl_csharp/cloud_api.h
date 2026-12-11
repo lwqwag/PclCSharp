@@ -90,6 +90,10 @@ PCL_CSHARP_EXPORT int __stdcall pcdFieldsFieldInfo(
     void* handle, int index, char* name, int name_capacity, int* offset, int* datatype, int* count);
 PCL_CSHARP_EXPORT int __stdcall pcdFieldsCopyField(
     void* handle, const char* name, unsigned char* buffer, int buffer_size);
+PCL_CSHARP_EXPORT int __stdcall pcdFieldsSave(void* handle, const char* path, int binary);
+PCL_CSHARP_EXPORT int __stdcall pcdFieldsSetField(
+    void* handle, const char* name, const unsigned char* data, int data_size, int datatype, int count);
+PCL_CSHARP_EXPORT int __stdcall pcdFieldsRemoveField(void* handle, const char* name);
 
 /* Polygon mesh (PCL PolygonMesh) handling and OBJ/PLY/STL IO. */
 PCL_CSHARP_EXPORT void* __stdcall meshCreate();

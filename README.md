@@ -16,7 +16,7 @@ PclCSharp 是 [PCL（Point Cloud Library）](https://pointclouds.org/) 的 .NET 
 | 模块 | 能力 |
 | --- | --- |
 | 点云类型 | `PointCloudXYZ`、`PointCloudXYZI`、`PointCloudXYZRGB`、`PointCloudXYZRGBA`、`PointCloudNormal`、`PointCloudPointNormal`、`PointIndices` |
-| 文件读写 | PCD/PLY/TXT 点云读取，PCD/PLY 点云保存；OBJ/PLY/STL 网格读写；`PcdFields` 只读 PCD 任意字段（intensity、rgb、法线、自定义字段），不写回 |
+| 文件读写 | PCD/PLY/TXT 点云读取，PCD/PLY 点云保存；OBJ/PLY/STL 网格读写；`PcdFields` 读取、添加、修改、删除 PCD 任意字段并写回（intensity、rgb、法线、自定义字段） |
 | 滤波 | 非有限点移除、CropBox、随机采样、索引提取、平面投影；均匀/体素/近似体素下采样；直通、统计/半径离群点（支持 negative）、Sigma 滤波 |
 | 特征与关键点 | 法线、FPFH；ISS 关键点 |
 | 配准 | ICP、GICP、NDT（支持初始变换、收敛状态和适配分数） |
@@ -138,7 +138,7 @@ ctest --test-dir build -C Release --output-on-failure -L native
 - PCL 的 `visualization` 模块、OpenNI 采集器和 `on_nurbs` 未包含在当前构建中，因此没有 `PCLVisualizer` / `CloudViewer` / grabber / NURBS 接口；可视化使用 WPF + HelixToolkit。
 - 高层滤波和算法入口只接受 `PointCloudXYZ`；`XYZI` / `RGB` / `RGBA` / `Normal` / `PointNormal` 主要作为容器和文件读写类型，需要先转换或按索引自行处理。
 - `PointClouds.Concatenate` 的 `PointCloudXYZ` 重载只合并坐标；`XYZI` / `RGB` / `RGBA` / `Normal` / `PointNormal` 重载会保留各自字段。
-- `PcdFields` 是只读视图：只提供字段元数据和原始字节，不能写回 PCD，也不能直接作为滤波/算法输入。
+- `PcdFields` 不能直接作为滤波/算法输入，需要按字段构造 `PointCloudXYZ` 或对应的带字段容器。
 - 原生文件读写使用窄字符路径；非 ASCII 路径依赖系统 ANSI 代码页。需要严格 Unicode 路径时应先转换或使用短路径。
 - STL 网格只支持三角形；保存时会把多边形按扇形三角化。
 

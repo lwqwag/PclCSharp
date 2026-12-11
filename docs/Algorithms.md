@@ -16,7 +16,7 @@
 | 离群点 | `Filter.StatisticalOutlierRemoval`、`RadiusOutlierRemoval` | 支持 `negative`，把被剔除的点写入输出。 |
 | 有序点云 | `PointCloudXYZ.Width` / `Height`（可写）、`SetSize`、`ResizeOrganized`、`IsDense`、`GetIndex` | 构造并访问 `Width × Height` 的有序点云。 |
 | 带字段点云 | `PointCloudXYZI`、`PointCloudXYZRGB`、`PointCloudXYZRGBA`、`PointCloudNormal`、`PointCloudPointNormal` | 保留 intensity / RGB / RGBA / 法线 / 位置+法线的 PCD、PLY 读写，可与 `PointCloudXYZ` 互转。 |
-| PCD 字段 | `PcdFields.Load`、`PcdFields.Fields`、`GetFloatField` / `GetIntField` | 不转换成固定类型，直接读取 PCD 的任意字段（如 intensity、rgb、法线等）。 |
+| PCD 字段 | `PcdFields.Load`、`Fields`、`GetFloatField` / `GetIntField`、`SetFloatField` / `SetField` / `RemoveField`、`Save` | 读取、添加、修改、删除并写回 PCD 字段，不要求固定点类型。 |
 | 网格 | `PolygonMesh.Load` / `Save`、`GetVertices` / `GetPolygons`、`SetVertices` / `AddPolygon` | OBJ / PLY / STL 网格读写，支持迭代多边形并重新组装网格。 |
 
 ## 滤波、特征和配准示例
@@ -178,12 +178,18 @@ using (PcdFields fields = PcdFields.Load("cloud.pcd"))
     float[] intensity = fields.GetFloatField("intensity");
     int[] labels = fields.GetIntField("label");
     byte[] raw = fields.GetFieldBytes("normal"); // count > 1 时按点展平
+
+    fields.SetFloatField("label", new float[fields.PointCount]); // 添加或覆盖 Float32 字段
+    fields.SetIntField("id", new int[fields.PointCount]);         // 添加或覆盖 Int32 字段
+    fields.SetField("custom", new byte[fields.PointCount * 4], PcdFields.Float32, 1); // 原始字节
+    fields.RemoveField("old_field");
+    fields.Save("updated.pcd", binary: true);
 }
 ```
 
-`PcdFields` 只读取 PCD 的字段元数据和原始字节，不要求点类型匹配；适合读取 intensity、rgb、法线或自定义字段。
+`PcdFields` 读取字段元数据和原始字节，也可以用 `SetField` / `SetFloatField` / `SetIntField` 添加或替换字段、用 `RemoveField` 删除字段，并通过 `Save` 写回 PCD；不要求固定点类型。
 
-`PcdFields` 是只读视图，不提供写回或字段修改；它也不能直接作为滤波/算法输入，需要按字段构造 `PointCloudXYZ` 或对应的带字段容器。
+`PcdFields` 仍不能直接作为滤波/算法输入，需要按字段构造 `PointCloudXYZ` 或对应的带字段容器。
 
 ## 三角网格
 
