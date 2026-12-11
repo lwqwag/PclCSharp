@@ -210,9 +210,19 @@ var narf = new Narf36(1, 2, 3, roll: 0, pitch: 0, yaw: 0, new float[36]);
 
 ```csharp
 BorderDescription[] borders = RangeImageBorderExtractor.Compute(range);
+foreach (BorderDescription border in borders)
+{
+    if (border.HasTrait(BorderTrait.ObstacleBorder))
+    {
+        // border.X / border.Y / border.Traits
+    }
+}
+
 int[] keypoints = NarfKeypoint.Compute(range, supportSize: 0.5, minInterest: 0.1);
 Narf36[] descriptors = NarfDescriptor.Compute(range, keypoints, supportSize: 0.5);
 ```
+
+`BorderDescription` 暴露 `X`、`Y`、`Traits`（PCL `BorderTraits` 32 位 bitmask）以及 `HasTrait(BorderTrait)`；`BorderTrait` 覆盖 obstacle/shadow/veil 及方向位。
 
 `NarfKeypoint` 返回 RangeImage 的像素索引；`NarfDescriptor` 接受这些索引并返回 `Narf36[]`。对平面或退化输入，关键点可能为 0，这是正常结果。
 

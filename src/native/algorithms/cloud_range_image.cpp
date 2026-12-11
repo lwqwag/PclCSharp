@@ -237,3 +237,32 @@ PCL_CSHARP_EXPORT int __stdcall rangeImageVisualizerShow(
     }
 }
 #endif
+
+PCL_CSHARP_EXPORT int __stdcall rangeImageBorderDescriptionsEx(
+    void* rangeImage, int* values, int capacity)
+{
+    auto* handle = static_cast<RangeImageHandle*>(rangeImage);
+    if (!handle || capacity < 0 || (capacity > 0 && !values))
+        return invalid_argument;
+
+    try
+    {
+        pcl::RangeImageBorderExtractor extractor(&handle->image);
+        pcl::PointCloud<pcl::BorderDescription> borders;
+        extractor.compute(borders);
+        if (borders.size() * 3 > static_cast<std::size_t>(capacity))
+            return -static_cast<int>(borders.size() * 3);
+
+        for (std::size_t i = 0; i < borders.size(); ++i)
+        {
+            values[i * 3] = borders[i].x;
+            values[i * 3 + 1] = borders[i].y;
+            values[i * 3 + 2] = static_cast<int>(borders[i].traits.to_ulong());
+        }
+        return static_cast<int>(borders.size());
+    }
+    catch (...)
+    {
+        return algorithm_failed;
+    }
+}

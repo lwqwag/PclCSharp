@@ -143,25 +143,56 @@ namespace PclCSharp
         }
     }
 
-    /// <summary>A range-image border pixel.</summary>
+    /// <summary>Bit indices used by BorderDescription.Traits.</summary>
+    public enum BorderTrait
+    {
+        ObstacleBorder = 0,
+        ShadowBorder = 1,
+        VeilPoint = 2,
+        ShadowBorderTop = 3,
+        ShadowBorderRight = 4,
+        ShadowBorderBottom = 5,
+        ShadowBorderLeft = 6,
+        ObstacleBorderTop = 7,
+        ObstacleBorderRight = 8,
+        ObstacleBorderBottom = 9,
+        ObstacleBorderLeft = 10,
+        VeilPointTop = 11,
+        VeilPointRight = 12,
+        VeilPointBottom = 13,
+        VeilPointLeft = 14
+    }
+
+    /// <summary>A range-image border pixel and its PCL BorderTraits bitmask.</summary>
     public readonly struct BorderDescription
     {
-        public BorderDescription(int x, int y)
+        internal BorderDescription(int x, int y, uint traits)
         {
             X = x;
             Y = y;
+            Traits = traits;
         }
 
         public int X { get; }
         public int Y { get; }
+        public uint Traits { get; }
+
+        public bool HasTrait(BorderTrait trait)
+        {
+            return (Traits & (1u << (int)trait)) != 0;
+        }
+
+        public bool IsObstacleBorder { get { return HasTrait(BorderTrait.ObstacleBorder); } }
+        public bool IsShadowBorder { get { return HasTrait(BorderTrait.ShadowBorder); } }
+        public bool IsVeilPoint { get { return HasTrait(BorderTrait.VeilPoint); } }
     }
 
     /// <summary>PCL RangeImageBorderExtractor.</summary>
     public static class RangeImageBorderExtractor
     {
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-        private static extern int rangeImageBorderDescriptions(
-            NativeSafeHandle rangeImage, [Out] int[] xy, int capacity);
+        private static extern int rangeImageBorderDescriptionsEx(
+            NativeSafeHandle rangeImage, [Out] int[] values, int capacity);
 
         public static BorderDescription[] Compute(RangeImage range)
         {
@@ -170,14 +201,15 @@ namespace PclCSharp
             if (pixels == 0)
                 return Array.Empty<BorderDescription>();
 
-            var xy = new int[checked(pixels * 2)];
-            var count = rangeImageBorderDescriptions(range.Handle, xy, xy.Length);
+            var values = new int[checked(pixels * 3)];
+            var count = rangeImageBorderDescriptionsEx(range.Handle, values, values.Length);
             if (count < 0)
                 throw new InvalidOperationException("Border extraction failed.");
 
             var borders = new BorderDescription[count];
             for (var i = 0; i < count; ++i)
-                borders[i] = new BorderDescription(xy[i * 2], xy[i * 2 + 1]);
+                borders[i] = new BorderDescription(
+                    values[i * 3], values[i * 3 + 1], unchecked((uint)values[i * 3 + 2]));
             return borders;
         }
     }

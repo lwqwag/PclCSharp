@@ -65,6 +65,9 @@ PCL_CSHARP_EXPORT int __stdcall rangeImageHeight(void* range_image);
 PCL_CSHARP_EXPORT float __stdcall rangeImageAngularResolution(void* range_image);
 PCL_CSHARP_EXPORT int __stdcall rangeImageCopyRanges(
     void* range_image, float* output, int capacity);
+PCL_CSHARP_EXPORT int __stdcall rangeImageBorderDescriptionsEx(
+    void* range_image, int* values, int capacity);
+
 PCL_CSHARP_EXPORT int __stdcall rangeImageBorderDescriptions(
     void* range_image, int* xy, int capacity);
 PCL_CSHARP_EXPORT int __stdcall narfKeypointIndices(

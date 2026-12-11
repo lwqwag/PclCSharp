@@ -941,10 +941,12 @@ namespace
 
         const int width = rangeImageWidth(image);
         const int height = rangeImageHeight(image);
-        std::vector<int> borders(static_cast<std::size_t>(width) * height * 2);
-        const int borderCount = rangeImageBorderDescriptions(
+        std::vector<int> borders(static_cast<std::size_t>(width) * height * 3);
+        const int borderCount = rangeImageBorderDescriptionsEx(
             image, borders.data(), static_cast<int>(borders.size()));
         require(borderCount >= 0, "NARF border extraction failed");
+        if (borderCount > 0)
+            require(borders[2] >= 0, "NARF border traits are missing");
 
         std::vector<int> keypoints(static_cast<std::size_t>(width) * height);
         const int keypointCount = narfKeypointIndices(
