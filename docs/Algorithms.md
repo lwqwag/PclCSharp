@@ -4,7 +4,7 @@
 
 | 模块 | API | 结果 |
 | --- | --- | --- |
-| 滤波 | `Filter.RemoveNonFinite`、`CropBox`、`RandomSample`、`ExtractIndices`、`ProjectOnPlane`；`Filter.VoxelDownSample` / `StatisticalOutlierRemoval` / `RadiusOutlierRemoval` / `PassThrough` / `CropBox` 的带字段重载 | 写入调用方提供的点云；带字段重载支持 `XYZI`、`RGB`、`RGBA`、`PointNormal` 并保留字段。 |
+| 滤波 | `Filter.RemoveNonFinite`、`CropBox`、`RandomSample`、`ExtractIndices`、`ProjectOnPlane`；`Filter.VoxelDownSample` / `StatisticalOutlierRemoval` / `RadiusOutlierRemoval` / `PassThrough` / `CropBox` 的带字段重载；`Filter.BilateralFilter` | 写入调用方提供的点云；带字段重载支持 `XYZI`、`RGB`、`RGBA`、`PointNormal` 并保留字段；双边滤波仅支持 `XYZI`。 |
 | 条件滤波 | `PointCondition`、`Filter.ConditionalRemoval` | 用 `FieldComparison` 和 `ConditionAnd` / `ConditionOr` 组合条件；支持 `XYZ`、`XYZI`、`RGB`、`RGBA`、`PointNormal`。 |
 | 特征 | `Features.EstimateNormals`、`ComputeFpfh` | 按输入顺序返回法线及曲率，或每点 33 个连续的 FPFH 直方图值。 |
 | 关键点 | `Keypoints.DetectIss` | 写入 ISS 关键点的 XYZ 坐标。 |
@@ -70,6 +70,17 @@ using (var cropped = new PointCloudXYZRGB())
 `Filter` 为 `PointCloudXYZI`、`PointCloudXYZRGB`、`PointCloudXYZRGBA`、`PointCloudPointNormal` 提供 `VoxelDownSample`、`StatisticalOutlierRemoval`、`RadiusOutlierRemoval`、`PassThrough`、`CropBox` 重载；输出保留 intensity、颜色、法线等字段。`PassThrough` 的字段名可以是 `x` / `y` / `z`（`XYZI` 也支持 `intensity`），统计和半径滤波支持 `negative`。
 
 `PointCloudNormal` 只包含法线分量、没有 XYZ 坐标，因此没有这些几何滤波重载；需要同时保留位置时请使用 `PointCloudPointNormal`。
+
+`PointCloudXYZI` 还提供双边滤波：
+
+```csharp
+using (var smoothed = new PointCloudXYZI())
+{
+    Filter.BilateralFilter(intensityCloud, smoothed, sigmaS: 0.03, sigmaR: 0.1);
+}
+```
+
+`sigmaS` 是空间高斯窗口的半尺寸，`sigmaR` 是强度标准差，二者都必须大于 0。PCL `BilateralFilter` 依赖 `intensity` 字段，因此只提供 `PointCloudXYZI` 重载。
 
 ## 条件滤波
 

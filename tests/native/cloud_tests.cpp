@@ -555,6 +555,14 @@ namespace
         require(typedFilterRadius(&rgba, &rgbaFiltered, 3, 1.0f, 1, 0) == 0, "Typed RGBA radius filter failed");
         require(!rgbaFiltered.empty() && rgbaFiltered[0].a == 128, "Typed RGBA filter lost alpha");
 
+        pcl::PointCloud<pcl::PointXYZI> bilateral;
+        require(typedFilterBilateral(&intensity, &bilateral, 1, 1.0, 0.1) == 0,
+            "Typed bilateral filter failed");
+        require(bilateral.size() == intensity.size(), "Typed bilateral filter changed the size");
+        require(std::isfinite(bilateral[0].intensity), "Typed bilateral filter produced an invalid intensity");
+
+        require(typedFilterBilateral(&intensity, &bilateral, 2, 1.0, 0.1) == invalid_argument,
+            "Expected a non-XYZI cloud to be rejected by the bilateral filter");
         require(typedFilterVoxel(&intensity, &downsampled, 99, 0.5) == invalid_argument,
             "Expected an unknown point kind to be rejected");
     }

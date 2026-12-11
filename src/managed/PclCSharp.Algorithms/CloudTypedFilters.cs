@@ -29,6 +29,10 @@ namespace PclCSharp
             [MarshalAs(UnmanagedType.LPStr)] string fieldName, double limitMin, double limitMax);
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+        private static extern int typedFilterBilateral(
+            IntPtr input, IntPtr output, int kind, double sigmaS, double sigmaR);
+
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
         private static extern int typedFilterCropBox(
             IntPtr input, IntPtr output, int kind,
             double minX, double minY, double minZ, double maxX, double maxY, double maxZ, int negative);
@@ -86,6 +90,17 @@ namespace PclCSharp
                 input.PointCloudXYZIPointer, output.PointCloudXYZIPointer,
                 KindXyzI, minX, minY, minZ, maxX, maxY, maxZ, negative ? 1 : 0);
             Complete(status, input, output, nameof(CropBox));
+        }
+
+        /// <summary>Bilateral filter for XYZI clouds; sigmaS is the half window size and sigmaR the intensity deviation.</summary>
+        public static void BilateralFilter(
+            PointCloudXYZI input, PointCloudXYZI output, double sigmaS, double sigmaR)
+        {
+            EnsureClouds(input, output);
+            ValidateBilateral(sigmaS, sigmaR);
+            var status = typedFilterBilateral(
+                input.PointCloudXYZIPointer, output.PointCloudXYZIPointer, KindXyzI, sigmaS, sigmaR);
+            Complete(status, input, output, nameof(BilateralFilter));
         }
 
         // ---------------------------------------------------------------- XYZRGB
@@ -288,6 +303,14 @@ namespace PclCSharp
                 throw new ArgumentOutOfRangeException(nameof(meanK));
             if (!(stddevMultiplier > 0) || float.IsInfinity(stddevMultiplier))
                 throw new ArgumentOutOfRangeException(nameof(stddevMultiplier));
+        }
+
+        private static void ValidateBilateral(double sigmaS, double sigmaR)
+        {
+            if (!(sigmaS > 0) || double.IsInfinity(sigmaS))
+                throw new ArgumentOutOfRangeException(nameof(sigmaS));
+            if (!(sigmaR > 0) || double.IsInfinity(sigmaR))
+                throw new ArgumentOutOfRangeException(nameof(sigmaR));
         }
 
         private static void ValidateRadius(double radius, int minNeighbors)

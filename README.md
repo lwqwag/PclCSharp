@@ -17,7 +17,7 @@ PclCSharp 是 [PCL（Point Cloud Library）](https://pointclouds.org/) 的 .NET 
 | --- | --- |
 | 点云类型 | `PointCloudXYZ`、`PointCloudXYZI`、`PointCloudXYZRGB`、`PointCloudXYZRGBA`、`PointCloudNormal`、`PointCloudPointNormal`、`PointIndices` |
 | 文件读写 | PCD/PLY/TXT 点云读取，PCD/PLY 点云保存；OBJ/PLY/STL 网格读写；`PcdFields` 读取、添加、修改、删除 PCD 任意字段并写回（intensity、rgb、法线、自定义字段） |
-| 滤波 | 非有限点移除、CropBox、随机采样、索引提取、平面投影；均匀/体素/近似体素下采样；直通、统计/半径离群点（支持 negative）、Sigma 滤波；XYZI/RGB/RGBA/PointNormal 提供保留字段的体素/统计/半径/直通/CropBox 重载；条件滤波 `PointCondition` + `Filter.ConditionalRemoval` |
+| 滤波 | 非有限点移除、CropBox、随机采样、索引提取、平面投影；均匀/体素/近似体素下采样；直通、统计/半径离群点（支持 negative）、Sigma 滤波；XYZI/RGB/RGBA/PointNormal 提供保留字段的体素/统计/半径/直通/CropBox 重载；XYZI 还支持双边滤波；条件滤波 `PointCondition` + `Filter.ConditionalRemoval` |
 | 特征与关键点 | 法线、FPFH；ISS 关键点 |
 | 配准 | ICP、GICP、NDT（支持初始变换、收敛状态和适配分数） |
 | 分割与拟合 | 地面提取、区域生长、欧氏聚类；平面/直线/球面 RANSAC |

@@ -17,7 +17,7 @@ PclCSharp provides .NET bindings for [PCL (Point Cloud Library)](https://pointcl
 | --- | --- |
 | Point types | `PointCloudXYZ`, `PointCloudXYZI`, `PointCloudXYZRGB`, `PointCloudXYZRGBA`, `PointCloudNormal`, `PointCloudPointNormal`, `PointIndices` |
 | File IO | Read PCD/PLY/TXT point clouds, write PCD/PLY; read/write OBJ/PLY/STL meshes; `PcdFields` reads, adds, updates and removes arbitrary PCD fields and writes them back (intensity, rgb, normals, custom fields) |
-| Filters | non-finite removal, CropBox, random sampling, index extraction, plane projection; uniform/voxel/approximate voxel downsampling; pass-through, statistical/radius outlier removal (with `negative`), sigma filter; field-preserving voxel/statistical/radius/pass-through/CropBox overloads for XYZI/RGB/RGBA/PointNormal; conditional filtering via PointCondition + Filter.ConditionalRemoval |
+| Filters | non-finite removal, CropBox, random sampling, index extraction, plane projection; uniform/voxel/approximate voxel downsampling; pass-through, statistical/radius outlier removal (with `negative`), sigma filter; field-preserving voxel/statistical/radius/pass-through/CropBox overloads for XYZI/RGB/RGBA/PointNormal; bilateral filtering for XYZI; conditional filtering via PointCondition + Filter.ConditionalRemoval |
 | Features and keypoints | normals, FPFH; ISS keypoints |
 | Registration | ICP, GICP, NDT (initial transform, convergence state, fitness score) |
 | Segmentation and fitting | ground extraction, region growing, Euclidean clustering; plane/line/sphere RANSAC |

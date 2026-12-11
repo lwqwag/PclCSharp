@@ -108,6 +108,9 @@ PCL_CSHARP_EXPORT int __stdcall typedFilterCropBox(
     void* input, void* output, int kind,
     double min_x, double min_y, double min_z, double max_x, double max_y, double max_z, int negative);
 
+PCL_CSHARP_EXPORT int __stdcall typedFilterBilateral(
+    void* input, void* output, int kind, double sigma_s, double sigma_r);
+
 /* Conditional removal: FieldComparison + ConditionAnd/ConditionOr trees. */
 PCL_CSHARP_EXPORT void* __stdcall conditionField(
     int kind, const char* field_name, int op, double value);

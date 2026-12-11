@@ -1,5 +1,6 @@
 #include "pcl_csharp/cloud_api.h"
 
+#include <pcl/filters/bilateral.h>
 #include <pcl/filters/crop_box.h>
 #include <pcl/filters/passthrough.h>
 #include <pcl/filters/radius_outlier_removal.h>
@@ -287,5 +288,31 @@ PCL_CSHARP_EXPORT int __stdcall typedFilterCropBox(
                 minX, minY, minZ, maxX, maxY, maxZ, negative);
         default:
             return pcl_csharp::invalid_argument;
+    }
+}
+
+PCL_CSHARP_EXPORT int __stdcall typedFilterBilateral(
+    void* input, void* output, int kind, double sigmaS, double sigmaR)
+{
+    if (kind != XyzI || !input || !output ||
+        !(sigmaS > 0.0) || !std::isfinite(sigmaS) ||
+        !(sigmaR > 0.0) || !std::isfinite(sigmaR))
+        return pcl_csharp::invalid_argument;
+
+    try
+    {
+        const auto* source = static_cast<const pcl::PointCloud<pcl::PointXYZI>*>(input);
+        auto* destination = static_cast<pcl::PointCloud<pcl::PointXYZI>*>(output);
+        pcl::PointCloud<pcl::PointXYZI>::Ptr cloud(new pcl::PointCloud<pcl::PointXYZI>(*source));
+        pcl::BilateralFilter<pcl::PointXYZI> filter;
+        filter.setInputCloud(cloud);
+        filter.setHalfSize(sigmaS);
+        filter.setStdDev(sigmaR);
+        filter.filter(*destination);
+        return 0;
+    }
+    catch (...)
+    {
+        return pcl_csharp::algorithm_failed;
     }
 }
