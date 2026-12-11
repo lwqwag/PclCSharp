@@ -76,7 +76,7 @@ namespace PclCSharp
         /// @param normal 返回拟合平面的一般方程系数，依次包含a、b、c、d四个值。方程形式为ax+by+cz+d=0
         /// @return 返回的是拟合的点云平面与法向量是（0,0,1)平面的夹角
         /// @note 在DD马达端面跳动测量中，distance_thresh建议取10，max_itera建议取100
-        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, EntryPoint = "fitPlane", CharSet = CharSet.Auto)]
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, EntryPoint = "fitPlane", ExactSpelling = true)]
         public static extern float fitPlane(IntPtr in_pc, float distance_thresh, int max_itera, float[] normal);
     }
 }

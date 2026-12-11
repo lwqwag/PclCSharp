@@ -18,70 +18,70 @@ namespace PointCloudSharp
     public class PointCloudXYZ
     {
         //返回一个空的点云对象指针
-        [DllImport(PointCloudNative.Library, EntryPoint = "CreatePointCloud", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "CreatePointCloud", ExactSpelling = true)]
         public static extern IntPtr CreatePointCloud();
         //从文件中加载点云，返回对应的点云对象指针
-        [DllImport(PointCloudNative.Library, EntryPoint = "loadPcFile", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "loadPcFile", ExactSpelling = true)]
         public static extern IntPtr loadPcFile([MarshalAs(UnmanagedType.LPStr)]string path);
         //删除点云指针
-        [DllImport(PointCloudNative.Library, EntryPoint = "DeletePointCloud", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "DeletePointCloud", ExactSpelling = true)]
         public static extern void DeletePointCloud(IntPtr PointCloudPointer);
         //返回点云大小
-        [DllImport(PointCloudNative.Library, EntryPoint = "CountPointCloud", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "CountPointCloud", ExactSpelling = true)]
         public static extern int CountPointCloud(IntPtr PointCloudPointer);
         //返回点云的宽
-        [DllImport(PointCloudNative.Library, EntryPoint = "getPointCloudW", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "getPointCloudW", ExactSpelling = true)]
         public static extern int getPointCloudW(IntPtr PointCloudPointer);
         //返回点云的高
-        [DllImport(PointCloudNative.Library, EntryPoint = "getPointCloudH", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "getPointCloudH", ExactSpelling = true)]
         public static extern int getPointCloudH(IntPtr PointCloudPointer);
         //返回点云xyz的极值
-        [DllImport(PointCloudNative.Library, EntryPoint = "getMinMaxXYZ", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "getMinMaxXYZ", ExactSpelling = true)]
         public static extern void getMinMaxXYZ(IntPtr PointCloudPointer,double[] out_res);
        
 
         //返回点云对应索引的X
-        [DllImport(PointCloudNative.Library, EntryPoint = "getX", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "getX", ExactSpelling = true)]
         public static extern double getX(IntPtr PointCloudPointer, int index);
         //返回点云对应索引的Y
-        [DllImport(PointCloudNative.Library, EntryPoint = "getY", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "getY", ExactSpelling = true)]
         public static extern double getY(IntPtr PointCloudPointer, int index);
         //返回点云对应索引的Z
-        [DllImport(PointCloudNative.Library, EntryPoint = "getZ", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "getZ", ExactSpelling = true)]
         public static extern double getZ(IntPtr PointCloudPointer, int index);
         
         //改变点云对应索引的X
-        [DllImport(PointCloudNative.Library, EntryPoint = "setX", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "setX", ExactSpelling = true)]
         public static extern void setX(IntPtr PointCloudPointer, int index,double x);
         //改变点云对应索引的y
-        [DllImport(PointCloudNative.Library, EntryPoint = "setY", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "setY", ExactSpelling = true)]
         public static extern void setY(IntPtr PointCloudPointer, int index, double y);
         //改变点云对应索引的z
-        [DllImport(PointCloudNative.Library, EntryPoint = "setZ", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "setZ", ExactSpelling = true)]
         public static extern void setZ(IntPtr PointCloudPointer, int index, double z);
 
         //改变点云大小
-        [DllImport(PointCloudNative.Library, EntryPoint = "reSize", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "reSize", ExactSpelling = true)]
         public static extern void reSize(IntPtr PointCloudPointer, int size);
         //压入一个点
-        [DllImport(PointCloudNative.Library, EntryPoint = "push", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "push", ExactSpelling = true)]
         public static extern void push(IntPtr PointCloudPointer, double x, double y, double z);
         //弹出一个点
-        [DllImport(PointCloudNative.Library, EntryPoint = "pop", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "pop", ExactSpelling = true)]
         public static extern void pop(IntPtr PointCloudPointer);
         //清空所有点
-        [DllImport(PointCloudNative.Library, EntryPoint = "clear", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "clear", ExactSpelling = true)]
         public static extern void clear(IntPtr PointCloudPointer);
 
-        [DllImport(PointCloudNative.Library, EntryPoint = "setPointCloudW", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "setPointCloudW", ExactSpelling = true)]
         public static extern void setPointCloudW(IntPtr PointCloudPointer, int width);
-        [DllImport(PointCloudNative.Library, EntryPoint = "setPointCloudH", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "setPointCloudH", ExactSpelling = true)]
         public static extern void setPointCloudH(IntPtr PointCloudPointer, int height);
-        [DllImport(PointCloudNative.Library, EntryPoint = "getPointCloudIsDense", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "getPointCloudIsDense", ExactSpelling = true)]
         public static extern int getPointCloudIsDense(IntPtr PointCloudPointer);
-        [DllImport(PointCloudNative.Library, EntryPoint = "setPointCloudIsDense", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "setPointCloudIsDense", ExactSpelling = true)]
         public static extern void setPointCloudIsDense(IntPtr PointCloudPointer, int isDense);
-        [DllImport(PointCloudNative.Library, EntryPoint = "resizeOrganized", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "resizeOrganized", ExactSpelling = true)]
         public static extern void resizeOrganized(IntPtr PointCloudPointer, int width, int height);
 
 

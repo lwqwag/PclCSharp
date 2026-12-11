@@ -57,7 +57,7 @@ namespace PclCSharp
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
         private static extern int pcdFieldsFieldInfo(
-            IntPtr handle, int index, [Out] StringBuilder name, int nameCapacity,
+            IntPtr handle, int index, [Out] byte[] name, int nameCapacity,
             out int offset, out int dataType, out int count);
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
@@ -94,11 +94,15 @@ namespace PclCSharp
                 var fields = new PcdField[fieldCount];
                 for (var i = 0; i < fieldCount; ++i)
                 {
-                    var name = new StringBuilder(128);
+                    var nameBuffer = new byte[128];
                     int offset, dataType, count;
-                    if (pcdFieldsFieldInfo(handle, i, name, name.Capacity, out offset, out dataType, out count) != 0)
+                    if (pcdFieldsFieldInfo(handle, i, nameBuffer, nameBuffer.Length, out offset, out dataType, out count) != 0)
                         throw new IOException("Failed to read PCD field " + i + ".");
-                    fields[i] = new PcdField(name.ToString(), offset, dataType, count, ElementSize(dataType));
+
+                    var terminator = Array.IndexOf(nameBuffer, (byte)0);
+                    var nameLength = terminator < 0 ? nameBuffer.Length : terminator;
+                    var fieldName = Encoding.UTF8.GetString(nameBuffer, 0, nameLength);
+                    fields[i] = new PcdField(fieldName, offset, dataType, count, ElementSize(dataType));
                 }
 
                 return new PcdFields(handle, pointCount, fields);
@@ -126,7 +130,7 @@ namespace PclCSharp
         {
             ThrowIfDisposed();
             var field = FindField(name);
-            var total = PointCount * field.ByteSize;
+            var total = checked(PointCount * field.ByteSize);
             if (total == 0)
                 return Array.Empty<byte>();
 

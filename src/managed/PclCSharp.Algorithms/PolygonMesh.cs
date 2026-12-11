@@ -149,6 +149,17 @@ namespace PclCSharp
         {
             ThrowIfDisposed();
             if (indices == null) throw new ArgumentNullException(nameof(indices));
+            if (indices.Length < 3)
+                throw new ArgumentException("A polygon needs at least three vertices.", nameof(indices));
+
+            var vertexCount = VertexCount;
+            foreach (var index in indices)
+            {
+                if (index < 0 || index >= vertexCount)
+                    throw new ArgumentOutOfRangeException(
+                        nameof(indices), "Polygon index " + index + " is outside the vertex range.");
+            }
+
             if (meshAddPolygon(_handle, indices, indices.Length) != 0)
                 throw new ArgumentException("The polygon contains invalid vertex indices.", nameof(indices));
         }

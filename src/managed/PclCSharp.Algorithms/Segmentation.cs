@@ -48,7 +48,7 @@ namespace PclCSharp
         /// @param out_pc 结果点云对象指针，使用PointCloudSharp类的PointCloudPointer属性
         /// @note 在DD马达端面跳动测量中，neighbor_num建议取50，smooth_thresh和curva_thresh建议取1
         /// MinClusterSize建议取100，MaxClusterSize建议取5000000
-        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, EntryPoint = "modifiedGrowRegion", CharSet = CharSet.Auto)]
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, EntryPoint = "modifiedGrowRegion", ExactSpelling = true)]
         public static extern void modifiedGrowRegion(IntPtr in_pc, int neighbor_num, float smooth_thresh, float curva_thresh,
                                              int MinClusterSize, int MaxClusterSize, IntPtr out_pc);
 
@@ -62,7 +62,7 @@ namespace PclCSharp
         /// @param out_pc 点云簇向量指针，存储了各个点云簇的索引。使用PointIndices类的PointIndicesPointer属性
         /// @note 获得了out_pc指针之后，里面只是存储了点云簇的索引，并不是真实的点云，所以还需要使用Util类中的
         /// copyPcBaseOnIndice函数将对应的点云簇复制出来
-        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, EntryPoint = "oriGrowRegion", CharSet = CharSet.Auto)]
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, EntryPoint = "oriGrowRegion", ExactSpelling = true)]
         public static extern void oriGrowRegion(IntPtr in_pc, int neighbor_num, float smooth_thresh, float curva_thresh,
                                                 int MinClusterSize, int MaxClusterSize, IntPtr out_Indices);
 
@@ -75,7 +75,7 @@ namespace PclCSharp
         /// @note 获得了out_pc指针之后，里面只是存储了点云簇的索引，并不是真实的点云，所以还需要使用Util类中的
         /// copyPcBaseOnIndice函数将对应的点云簇复制出来。
         /// @attention 该算法时间复杂度有点高
-        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, EntryPoint = "euclideanCluster", CharSet = CharSet.Auto)]
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, EntryPoint = "euclideanCluster", ExactSpelling = true)]
         public static extern void euclideanCluster(IntPtr in_pc, double distance_thresh, int MinClusterSize,
                                                    int MaxClusterSize, IntPtr out_Indices);
     }

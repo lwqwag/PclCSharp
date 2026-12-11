@@ -8,7 +8,7 @@ namespace PclCSharp
     public static class Transforms
     {
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-        private static extern int cloudTransform(IntPtr input, IntPtr output, float[] transform);
+        private static extern int cloudTransform(IntPtr input, IntPtr output, [In] float[] transform);
 
         /// <summary>
         /// Transforms <paramref name="input"/> into <paramref name="output"/>.

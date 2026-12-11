@@ -6,42 +6,42 @@ namespace PointCloudSharp
     /// <summary>Point cloud with per-point RGB color (PCL PointXYZRGB).</summary>
     public class PointCloudXYZRGB
     {
-        [DllImport(PointCloudNative.Library, EntryPoint = "createXyzRgb", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "createXyzRgb", ExactSpelling = true)]
         public static extern IntPtr CreatePointCloud();
 
-        [DllImport(PointCloudNative.Library, EntryPoint = "deleteXyzRgb", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "deleteXyzRgb", ExactSpelling = true)]
         public static extern void DeletePointCloud(IntPtr cloud);
 
-        [DllImport(PointCloudNative.Library, EntryPoint = "countXyzRgb", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "countXyzRgb", ExactSpelling = true)]
         public static extern int CountPointCloud(IntPtr cloud);
 
-        [DllImport(PointCloudNative.Library, EntryPoint = "getXyzRgb", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "getXyzRgb", ExactSpelling = true)]
         public static extern void GetPoint(IntPtr cloud, int index, [Out] double[] values);
 
-        [DllImport(PointCloudNative.Library, EntryPoint = "setXyzRgb", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "setXyzRgb", ExactSpelling = true)]
         public static extern void SetPoint(
             IntPtr cloud, int index, double x, double y, double z, int red, int green, int blue);
 
-        [DllImport(PointCloudNative.Library, EntryPoint = "pushXyzRgb", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "pushXyzRgb", ExactSpelling = true)]
         public static extern void PushPoint(
             IntPtr cloud, double x, double y, double z, int red, int green, int blue);
 
-        [DllImport(PointCloudNative.Library, EntryPoint = "clearXyzRgb", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "clearXyzRgb", ExactSpelling = true)]
         public static extern void ClearPoints(IntPtr cloud);
 
-        [DllImport(PointCloudNative.Library, EntryPoint = "resizeXyzRgb", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "resizeXyzRgb", ExactSpelling = true)]
         public static extern void ResizePoints(IntPtr cloud, int size);
 
-        [DllImport(PointCloudNative.Library, EntryPoint = "loadXyzRgb", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "loadXyzRgb", ExactSpelling = true)]
         public static extern int LoadFile([MarshalAs(UnmanagedType.LPStr)] string path, IntPtr cloud);
 
-        [DllImport(PointCloudNative.Library, EntryPoint = "saveXyzRgb", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "saveXyzRgb", ExactSpelling = true)]
         public static extern int SaveFile([MarshalAs(UnmanagedType.LPStr)] string path, IntPtr cloud, int binary);
 
-        [DllImport(PointCloudNative.Library, EntryPoint = "convertXyzToXyzRgb", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "convertXyzToXyzRgb", ExactSpelling = true)]
         public static extern int ConvertFromXyz(IntPtr input, IntPtr output);
 
-        [DllImport(PointCloudNative.Library, EntryPoint = "convertXyzRgbToXyz", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "convertXyzRgbToXyz", ExactSpelling = true)]
         public static extern int ConvertToXyz(IntPtr input, IntPtr output);
 
         private readonly IntPtr _pointer;

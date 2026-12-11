@@ -10,22 +10,22 @@ namespace PointCloudSharp
     public class PointIndices
     {
         //返回一个空的点云索引指针
-        [DllImport(PointCloudNative.Library, EntryPoint = "CreatePointIndices", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "CreatePointIndices", ExactSpelling = true)]
         public static extern IntPtr CreatePointIndices();
 
         //删除指针
-        [DllImport(PointCloudNative.Library, EntryPoint = "DeletePointIndices", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "DeletePointIndices", ExactSpelling = true)]
         public static extern void DeletePointIndices(IntPtr PointIndicesPointer);
         //返回点云索引总共有几个
-        [DllImport(PointCloudNative.Library, EntryPoint = "CountPointIndices", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "CountPointIndices", ExactSpelling = true)]
         public static extern int CountPointIndices(IntPtr PointIndicesPointer);
 
 
         //根据指定的序号返回对应的点云索引指针
-        [DllImport(PointCloudNative.Library, EntryPoint = "getPointIndice", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "getPointIndice", ExactSpelling = true)]
         public static extern IntPtr getPointIndice(IntPtr PointIndicesPointer, int pos);
         //根据指定的序号，返回这个点云索引总共有多少个点
-        [DllImport(PointCloudNative.Library, EntryPoint = "getSizeOfIndice", CharSet = CharSet.Auto)]
+        [DllImport(PointCloudNative.Library, EntryPoint = "getSizeOfIndice", ExactSpelling = true)]
         public static extern int getSizeOfIndice(IntPtr PointIndicesPointer, int pos);
 
 
