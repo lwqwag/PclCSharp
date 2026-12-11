@@ -3,9 +3,9 @@
     <TargetFrameworks>net48;net8.0</TargetFrameworks>
     <Platforms>x64</Platforms>
     <PlatformTarget>x64</PlatformTarget>
-    <Company>HP Inc.</Company>
+    <Company>PclCSharp contributors</Company>
     <Product>PclCSharp</Product>
-    <Copyright>Copyright © HP Inc. 2022</Copyright>
+    <Copyright>Copyright © 2022-2026 PclCSharp contributors</Copyright>
 
     <!-- NuGet package metadata shared by the two libraries.
          Release builds pass -p:Version=<tag without the leading v>. -->
