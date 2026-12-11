@@ -12,6 +12,7 @@ set(SOURCES
     cloud_conditions.cpp
     cloud_keypoints.cpp
     cloud_ism.cpp
+    cloud_range_image.cpp
     cloud_recognition.cpp
     cloud_filters.cpp
     cloud_registration.cpp

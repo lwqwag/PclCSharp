@@ -15,7 +15,8 @@ PclCSharp 是 [PCL（Point Cloud Library）](https://pointclouds.org/) 的 .NET 
 
 | 模块 | 能力 |
 | --- | --- |
-| 点云类型 | `PointCloudXYZ`、`PointCloudXYZI`、`PointCloudXYZRGB`、`PointCloudXYZRGBA`、`PointCloudNormal`、`PointCloudPointNormal`、`PointIndices` |
+| 点云类型 | `PointCloudXYZ`、`PointCloudXYZI`、`PointCloudXYZRGB`、`PointCloudXYZRGBA`、`PointCloudNormal`、`PointCloudPointNormal`、`PointCloudWithRange`、`PointIndices`；`Narf36` 值类型 |
+| 深度图 | `RangeImage.FromPointCloud`、`Width`/`Height`、`GetRanges`、`GetPoint` |
 | 文件读写 | PCD/PLY/TXT 点云读取，PCD/PLY 点云保存；OBJ/PLY/STL 网格读写；`PcdFields` 读取、添加、修改、删除 PCD 任意字段并写回（intensity、rgb、法线、自定义字段） |
 | 滤波 | 非有限点移除、CropBox、随机采样、索引提取、平面投影；均匀/体素/近似体素下采样；直通、统计/半径离群点（支持 negative）、Sigma 滤波；XYZI/RGB/RGBA/PointNormal 提供保留字段的体素/统计/半径/直通/CropBox 重载；XYZI 还支持双边滤波；条件滤波 `PointCondition` + `Filter.ConditionalRemoval` |
 | 特征与关键点 | 法线（全量、索引子集、积分图有序点云）、FPFH（33）、PFH（125）、SHOT（352）、BOARD 局部参考系；ISS、UniformSampling 关键点 |
@@ -104,7 +105,7 @@ Transforms.Apply(filtered, moved, new float[]
 dotnet build PclCSharp.sln -c Release -p:Platform=x64
 ```
 
-原生单元测试（23 个用例，覆盖滤波、特征、SHOT/BOARD、关键点采样、对应关系分组、分割、拟合、曲面、配准、变换、拼接、搜索索引、PCD 字段写回、条件滤波和带字段滤波）：
+原生单元测试（24 个用例，覆盖滤波、特征、SHOT/BOARD、关键点采样、对应关系分组、深度图、分割、拟合、曲面、配准、变换、拼接、搜索索引、PCD 字段写回、条件滤波和带字段滤波）：
 
 ```powershell
 ctest --test-dir build -C Release --output-on-failure -L native

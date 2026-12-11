@@ -555,3 +555,76 @@ PT_HEAD int PT_CALL concatenatePointNormal(
 {
     return concatenateTyped(first, second, output);
 }
+
+/* ---------------------------- PointWithRange ---------------------------- */
+
+PT_HEAD pcl::PointCloud<pcl::PointWithRange>* PT_CALL createPointWithRange()
+{
+    return new pcl::PointCloud<pcl::PointWithRange>();
+}
+
+PT_HEAD void PT_CALL deletePointWithRange(pcl::PointCloud<pcl::PointWithRange>* cloud)
+{
+    delete cloud;
+}
+
+PT_HEAD int PT_CALL countPointWithRange(pcl::PointCloud<pcl::PointWithRange>* cloud)
+{
+    return cloud == nullptr ? 0 : static_cast<int>(cloud->size());
+}
+
+PT_HEAD void PT_CALL getPointWithRange(
+    pcl::PointCloud<pcl::PointWithRange>* cloud, int index, double* out)
+{
+    if (cloud == nullptr || out == nullptr || index < 0 || static_cast<std::size_t>(index) >= cloud->size())
+        return;
+
+    const auto& point = cloud->points[static_cast<std::size_t>(index)];
+    out[0] = point.x;
+    out[1] = point.y;
+    out[2] = point.z;
+    out[3] = point.range;
+}
+
+PT_HEAD void PT_CALL setPointWithRange(
+    pcl::PointCloud<pcl::PointWithRange>* cloud, int index,
+    double x, double y, double z, double range)
+{
+    if (cloud == nullptr || index < 0 || static_cast<std::size_t>(index) >= cloud->size())
+        return;
+
+    auto& point = cloud->points[static_cast<std::size_t>(index)];
+    point.x = static_cast<float>(x);
+    point.y = static_cast<float>(y);
+    point.z = static_cast<float>(z);
+    point.range = static_cast<float>(range);
+}
+
+PT_HEAD void PT_CALL pushPointWithRange(
+    pcl::PointCloud<pcl::PointWithRange>* cloud, double x, double y, double z, double range)
+{
+    if (cloud == nullptr)
+        return;
+
+    pcl::PointWithRange point(
+        static_cast<float>(x), static_cast<float>(y), static_cast<float>(z), static_cast<float>(range));
+    cloud->points.push_back(point);
+    refreshSize(cloud);
+}
+
+PT_HEAD void PT_CALL clearPointWithRange(pcl::PointCloud<pcl::PointWithRange>* cloud)
+{
+    if (cloud == nullptr)
+        return;
+    cloud->clear();
+    cloud->width = 0;
+    cloud->height = 0;
+}
+
+PT_HEAD void PT_CALL resizePointWithRange(pcl::PointCloud<pcl::PointWithRange>* cloud, int size)
+{
+    if (cloud == nullptr || size < 0)
+        return;
+    cloud->points.resize(static_cast<std::size_t>(size));
+    refreshSize(cloud);
+}

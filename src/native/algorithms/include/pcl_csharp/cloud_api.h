@@ -56,6 +56,18 @@ PCL_CSHARP_EXPORT int __stdcall geometricConsistencyGrouping(
     int* cluster_query, int* cluster_match, float* cluster_distances, int correspondence_capacity,
     float* transforms, int transform_capacity);
 
+PCL_CSHARP_EXPORT void* __stdcall rangeImageCreate(
+    const pcl_csharp::Cloud* input, double angular_resolution,
+    double max_angle_width, double max_angle_height);
+PCL_CSHARP_EXPORT void __stdcall rangeImageDestroy(void* range_image);
+PCL_CSHARP_EXPORT int __stdcall rangeImageWidth(void* range_image);
+PCL_CSHARP_EXPORT int __stdcall rangeImageHeight(void* range_image);
+PCL_CSHARP_EXPORT float __stdcall rangeImageAngularResolution(void* range_image);
+PCL_CSHARP_EXPORT int __stdcall rangeImageCopyRanges(
+    void* range_image, float* output, int capacity);
+PCL_CSHARP_EXPORT int __stdcall rangeImageGetPoint(
+    void* range_image, int x, int y, double* output);
+
 PCL_CSHARP_EXPORT void* __stdcall ismTrainerCreate();
 PCL_CSHARP_EXPORT void __stdcall ismTrainerDestroy(void* trainer);
 PCL_CSHARP_EXPORT int __stdcall ismTrainerAdd(

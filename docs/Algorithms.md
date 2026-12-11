@@ -18,7 +18,8 @@
 | 搜索索引 | `KdTreeIndex`、`OctreeIndex`、`OctreeSearch.VoxelSearch` | 构建一次索引后复用 KNN/半径查询；`OctreeIndex` 还支持体素内搜索。 |
 | 离群点 | `Filter.StatisticalOutlierRemoval`、`RadiusOutlierRemoval` | 支持 `negative`，把被剔除的点写入输出。 |
 | 有序点云 | `PointCloudXYZ.Width` / `Height`（可写）、`SetSize`、`ResizeOrganized`、`IsDense`、`GetIndex` | 构造并访问 `Width × Height` 的有序点云。 |
-| 带字段点云 | `PointCloudXYZI`、`PointCloudXYZRGB`、`PointCloudXYZRGBA`、`PointCloudNormal`、`PointCloudPointNormal` | 保留 intensity / RGB / RGBA / 法线 / 位置+法线的 PCD、PLY 读写，可与 `PointCloudXYZ` 互转。 |
+| 带字段点云 | `PointCloudXYZI`、`PointCloudXYZRGB`、`PointCloudXYZRGBA`、`PointCloudNormal`、`PointCloudPointNormal`、`PointCloudWithRange` | 保留 intensity / RGB / RGBA / 法线 / 位置+法线 / range 的容器；`Narf36` 为 36 bin 特征值类型。 |
+| 深度图 | `RangeImage.FromPointCloud`、`GetRanges`、`GetPoint` | 由 XYZ 点云生成 PCL RangeImage，读取宽高、范围和像素。 |
 | PCD 字段 | `PcdFields.Load`、`Fields`、`GetFloatField` / `GetIntField`、`SetFloatField` / `SetField` / `RemoveField`、`Save` | 读取、添加、修改、删除并写回 PCD 字段，不要求固定点类型。 |
 | 网格 | `PolygonMesh.Load` / `Save`、`GetVertices` / `GetPolygons`、`SetVertices` / `AddPolygon` | OBJ / PLY / STL 网格读写，支持迭代多边形并重新组装网格。 |
 
@@ -179,6 +180,34 @@ using (var model = ImplicitShapeModel.Train(
 `IsmModel` 支持 `Save` / `Load` 及 `NumberOfClasses` / `NumberOfVisualWords` / `NumberOfClusters` / `DescriptorDimension`。`IsmVoteList` 提供 `VoteCount`、`FindStrongestPeaks` 和 `GetDensityAtPoint`。
 
 ISM 训练对采样尺寸、特征半径和聚类数敏感；训练失败时 `Train` 抛 `InvalidOperationException`，应检查训练样本数量/分布和参数。该接口目前只支持 `PointCloudXYZ` + `PointCloudNormal`。
+
+## 深度图与 RangeImage
+
+```csharp
+using (RangeImage range = RangeImage.FromPointCloud(
+    cloud,
+    angularResolution: 0.5 * Math.PI / 180.0,
+    maxAngleWidth: Math.PI / 3.0,
+    maxAngleHeight: Math.PI / 6.0))
+{
+    float[] ranges = range.GetRanges();       // Width * Height，行优先
+    RangeImagePoint center = range.GetPoint(range.Width / 2, range.Height / 2);
+}
+
+using (var withRange = new PointCloudWithRange())
+{
+    withRange.Push(x: 1, y: 2, z: 3, range: 4.5);
+    withRange.GetPointValues(0, out double x, out double y, out double z, out double range);
+}
+
+var narf = new Narf36(1, 2, 3, roll: 0, pitch: 0, yaw: 0, new float[36]);
+```
+
+`RangeImage` 的角度参数使用弧度；`FromPointCloud` 默认分辨率 0.5°、水平 360°、垂直 180°。`GetPoint` 越界会抛异常。
+
+`PointCloudWithRange` 是 `pcl::PointWithRange` 容器（x/y/z/range），`Narf36` 是位置 + 姿态 + 36 bin 的值类型。
+
+**限制**：当前 PCL 构建没有 `pcl_visualization`，因此没有 `RangeImageVisualizer`；`RangeImage` 不提供保存/加载，`PointCloudWithRange` 也尚未提供 PCD/PLY 读写。`RangeImageBorderExtractor`、`NarfKeypoint`、`NarfDescriptor` 将在下一批补充。
 
 ## 拟合系数与索引
 

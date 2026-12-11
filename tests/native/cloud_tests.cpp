@@ -854,6 +854,40 @@ namespace
         }
     }
 
+
+    void rangeImage()
+    {
+        Cloud cloud;
+        for (int x = -5; x <= 5; ++x)
+            for (int y = -5; y <= 5; ++y)
+                cloud.emplace_back(x * 0.1f, y * 0.1f, 2.0f);
+
+        void* image = rangeImageCreate(&cloud, 0.5 * 3.14159265358979323846 / 180.0,
+            3.14159265358979323846 / 3.0, 3.14159265358979323846 / 6.0);
+        require(image != nullptr, "Range image creation failed");
+
+        const int width = rangeImageWidth(image);
+        const int height = rangeImageHeight(image);
+        require(width > 0 && height > 0, "Range image has an invalid size");
+
+        std::vector<float> ranges(static_cast<std::size_t>(width) * height);
+        const int count = rangeImageCopyRanges(image, ranges.data(), static_cast<int>(ranges.size()));
+        require(count == width * height, "Range image range buffer has the wrong size");
+
+        int finiteRanges = 0;
+        for (float range : ranges)
+        {
+            if (std::isfinite(range) && range > 0.0f)
+                ++finiteRanges;
+        }
+        require(finiteRanges > 0, "Range image contains no finite ranges");
+
+        double point[4] = {};
+        require(rangeImageGetPoint(image, width / 2, height / 2, point) == 0, "Range image center lookup failed");
+        require(near(point[3], 2.0, 0.2), "Range image center range is wrong");
+        rangeImageDestroy(image);
+    }
+
     struct TestCase
     {
         std::string_view name;
@@ -881,6 +915,7 @@ namespace
         { "feature_variants", featureVariants },
         { "uniform_sampling", uniformSampling },
         { "grouping", grouping },
+        { "range_image", rangeImage },
         { "typed_filters", typedFilters },
         { "typed_point_clouds", typedPointClouds },
         { "invalid_input", invalidInput },
