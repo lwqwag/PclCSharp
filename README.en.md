@@ -22,7 +22,7 @@ PclCSharp provides .NET bindings for [PCL (Point Cloud Library)](https://pointcl
 | Registration | ICP, GICP, NDT (initial transform, convergence state, fitness score) |
 | Segmentation and fitting | ground extraction, region growing, Euclidean clustering; plane/line/sphere RANSAC |
 | Surface | MLS smoothing, convex/concave hull |
-| Geometry | 4×4 rigid transforms, concatenation, organized clouds, reusable KdTree/Octree indexes, voxel search |
+| Geometry | 4×4 rigid transforms, concatenation (XYZ only), organized clouds, reusable KdTree/Octree indexes, voxel search |
 | Visualization | WPF + HelixToolkit sample (`samples/WpfHelixDemo`); no PCLVisualizer dependency |
 
 NuGet packages:
@@ -137,6 +137,7 @@ See [docs/Release.md](docs/Release.md) (currently Chinese).
 - Windows x64 only; no Linux/macOS build.
 - PCL's `visualization` module, OpenNI grabbers and `on_nurbs` are not part of the current build, so there are no `PCLVisualizer` / `CloudViewer` / grabber / NURBS APIs. Visualization uses WPF + HelixToolkit.
 - Most algorithm entry points accept `PointCloudXYZ`; `XYZI` / `RGB` / `RGBA` / `Normal` / `PointNormal` are primarily containers and file-IO types with conversions to/from XYZ.
+- `PointClouds.Concatenate` merges XYZ coordinates only; intensity, RGB and normal fields are not merged. Field-preserving concatenation must be done per point type.
 - Native file IO uses narrow-character paths; non-ASCII paths depend on the system ANSI code page. Use a short path or convert explicitly when strict Unicode paths are required.
 - STL meshes are triangle-only; other polygons are fan-triangulated when saving STL.
 

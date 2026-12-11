@@ -22,7 +22,7 @@ PclCSharp 是 [PCL（Point Cloud Library）](https://pointclouds.org/) 的 .NET 
 | 配准 | ICP、GICP、NDT（支持初始变换、收敛状态和适配分数） |
 | 分割与拟合 | 地面提取、区域生长、欧氏聚类；平面/直线/球面 RANSAC |
 | 曲面 | MLS 平滑、凸包、凹包 |
-| 几何操作 | 4×4 刚体变换、点云拼接、有序点云、可复用 KdTree/Octree 索引、体素搜索 |
+| 几何操作 | 4×4 刚体变换、点云拼接（仅 XYZ）、有序点云、可复用 KdTree/Octree 索引、体素搜索 |
 | 可视化 | WPF + HelixToolkit 示例（`samples/WpfHelixDemo`），不依赖 PCLVisualizer |
 
 NuGet 包结构：
@@ -137,6 +137,7 @@ ctest --test-dir build -C Release --output-on-failure -L native
 - 仅支持 Windows x64；没有 Linux/macOS 构建。
 - PCL 的 `visualization` 模块、OpenNI 采集器和 `on_nurbs` 未包含在当前构建中，因此没有 `PCLVisualizer` / `CloudViewer` / grabber / NURBS 接口；可视化使用 WPF + HelixToolkit。
 - 大部分算法接口接收 `PointCloudXYZ`；`XYZI` / `RGB` / `RGBA` / `Normal` / `PointNormal` 主要作为容器和文件读写类型，并提供与 XYZ 的互转。
+- `PointClouds.Concatenate` 只合并 XYZ 坐标，不合并 intensity、RGB、法线等字段；带字段点云需要按类型自行合并。
 - 原生文件读写使用窄字符路径；非 ASCII 路径依赖系统 ANSI 代码页。需要严格 Unicode 路径时应先转换或使用短路径。
 - STL 网格只支持三角形；保存时会把多边形按扇形三角化。
 
