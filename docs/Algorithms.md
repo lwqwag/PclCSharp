@@ -183,6 +183,8 @@ using (PcdFields fields = PcdFields.Load("cloud.pcd"))
 
 `PcdFields` 只读取 PCD 的字段元数据和原始字节，不要求点类型匹配；适合读取 intensity、rgb、法线或自定义字段。
 
+`PcdFields` 是只读视图，不提供写回或字段修改；它也不能直接作为滤波/算法输入，需要按字段构造 `PointCloudXYZ` 或对应的带字段容器。
+
 ## 三角网格
 
 ```csharp

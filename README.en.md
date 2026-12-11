@@ -16,7 +16,7 @@ PclCSharp provides .NET bindings for [PCL (Point Cloud Library)](https://pointcl
 | Area | Capabilities |
 | --- | --- |
 | Point types | `PointCloudXYZ`, `PointCloudXYZI`, `PointCloudXYZRGB`, `PointCloudXYZRGBA`, `PointCloudNormal`, `PointCloudPointNormal`, `PointIndices` |
-| File IO | Read PCD/PLY/TXT point clouds, write PCD/PLY; read/write OBJ/PLY/STL meshes; `PcdFields` reads arbitrary PCD fields (intensity, rgb, normals, custom fields) |
+| File IO | Read PCD/PLY/TXT point clouds, write PCD/PLY; read/write OBJ/PLY/STL meshes; `PcdFields` reads arbitrary PCD fields (intensity, rgb, normals, custom fields) but is read-only |
 | Filters | non-finite removal, CropBox, random sampling, index extraction, plane projection; uniform/voxel/approximate voxel downsampling; pass-through, statistical/radius outlier removal (with `negative`), sigma filter |
 | Features and keypoints | normals, FPFH; ISS keypoints |
 | Registration | ICP, GICP, NDT (initial transform, convergence state, fitness score) |
@@ -136,8 +136,9 @@ See [docs/Release.md](docs/Release.md) (currently Chinese).
 
 - Windows x64 only; no Linux/macOS build.
 - PCL's `visualization` module, OpenNI grabbers and `on_nurbs` are not part of the current build, so there are no `PCLVisualizer` / `CloudViewer` / grabber / NURBS APIs. Visualization uses WPF + HelixToolkit.
-- Most algorithm entry points accept `PointCloudXYZ`; `XYZI` / `RGB` / `RGBA` / `Normal` / `PointNormal` are primarily containers and file-IO types with conversions to/from XYZ.
+- High-level filter and algorithm entry points accept `PointCloudXYZ` only; `XYZI` / `RGB` / `RGBA` / `Normal` / `PointNormal` are primarily containers and file-IO types that must be converted or processed per index.
 - The `PointCloudXYZ` overload of `PointClouds.Concatenate` merges coordinates only; the `XYZI` / `RGB` / `RGBA` / `Normal` / `PointNormal` overloads preserve their fields.
+- `PcdFields` is a read-only view: it exposes field metadata and raw bytes only; it cannot write PCD files or be used directly as filter/algorithm input.
 - Native file IO uses narrow-character paths; non-ASCII paths depend on the system ANSI code page. Use a short path or convert explicitly when strict Unicode paths are required.
 - STL meshes are triangle-only; other polygons are fan-triangulated when saving STL.
 
