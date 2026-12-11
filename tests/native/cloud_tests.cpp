@@ -8,7 +8,19 @@
 #include <memory>
 #include <stdexcept>
 #include <string_view>
+#include <filesystem>
+#include <fstream>
 #include <vector>
+
+#include <pcl/PCLPointField.h>
+#include <pcl/point_types.h>
+
+extern "C" __declspec(dllimport) void* __stdcall createXyzI();
+extern "C" __declspec(dllimport) void __stdcall deleteXyzI(void* cloud);
+extern "C" __declspec(dllimport) int __stdcall countXyzI(void* cloud);
+extern "C" __declspec(dllimport) void __stdcall pushXyzI(void* cloud, double x, double y, double z, double intensity);
+extern "C" __declspec(dllimport) void __stdcall getXyzI(void* cloud, int index, double* values);
+extern "C" __declspec(dllimport) int __stdcall concatenateXyzI(const void* first, const void* second, void* output);
 
 namespace
 {
@@ -399,6 +411,179 @@ namespace
             "Expected a null index to be rejected");
     }
 
+
+    void pcdFieldsWrite()
+    {
+        namespace fs = std::filesystem;
+        const fs::path source = fs::temp_directory_path() / "pclcsharp_fields_source.pcd";
+        const fs::path saved = fs::temp_directory_path() / "pclcsharp_fields_saved.pcd";
+        const fs::path removed = fs::temp_directory_path() / "pclcsharp_fields_removed.pcd";
+
+        {
+            std::ofstream out(source);
+            out << "# .PCD v0.7 - Point Cloud Data file format\n"
+                << "VERSION 0.7\n"
+                << "FIELDS x y z intensity\n"
+                << "SIZE 4 4 4 4\n"
+                << "TYPE F F F F\n"
+                << "COUNT 1 1 1 1\n"
+                << "WIDTH 2\n"
+                << "HEIGHT 1\n"
+                << "VIEWPOINT 0 0 0 1 0 0 0\n"
+                << "POINTS 2\n"
+                << "DATA ascii\n"
+                << "0 0 0 10\n"
+                << "1 0 0 20\n";
+        }
+
+        void* fields = pcdFieldsLoad(source.string().c_str());
+        require(fields != nullptr, "Failed to load the test PCD");
+        require(pcdFieldsPointCount(fields) == 2, "Unexpected source point count");
+        require(pcdFieldsFieldCount(fields) == 4, "Unexpected source field count");
+
+        float labels[2] = {100.0f, 200.0f};
+        require(pcdFieldsSetField(fields, "label",
+            reinterpret_cast<const unsigned char*>(labels), static_cast<int>(sizeof(labels)),
+            pcl::PCLPointField::FLOAT32, 1) == 0, "Failed to add a field");
+        require(pcdFieldsSave(fields, saved.string().c_str(), 0) == 0, "Failed to save the PCD");
+
+        void* reloaded = pcdFieldsLoad(saved.string().c_str());
+        require(reloaded != nullptr, "Failed to reload the saved PCD");
+        require(pcdFieldsFieldCount(reloaded) == 5, "The added field was not saved");
+
+        float copied[2] = {};
+        require(pcdFieldsCopyField(reloaded, "label",
+            reinterpret_cast<unsigned char*>(copied), static_cast<int>(sizeof(copied))) ==
+            static_cast<int>(sizeof(copied)), "Failed to read the added field");
+        require(near(copied[0], 100.0) && near(copied[1], 200.0), "The added field values changed");
+        pcdFieldsDestroy(reloaded);
+
+        float updated[2] = {11.0f, 22.0f};
+        require(pcdFieldsSetField(fields, "intensity",
+            reinterpret_cast<const unsigned char*>(updated), static_cast<int>(sizeof(updated)),
+            pcl::PCLPointField::FLOAT32, 1) == 0, "Failed to update intensity");
+        require(pcdFieldsRemoveField(fields, "label") == 0, "Failed to remove the added field");
+        require(pcdFieldsFieldCount(fields) == 4, "The field was not removed");
+        require(pcdFieldsSave(fields, removed.string().c_str(), 0) == 0, "Failed to save after removal");
+        pcdFieldsDestroy(fields);
+
+        void* finalFields = pcdFieldsLoad(removed.string().c_str());
+        require(finalFields != nullptr, "Failed to reload the final PCD");
+        require(pcdFieldsFieldCount(finalFields) == 4, "The removed field came back");
+        require(pcdFieldsCopyField(finalFields, "intensity",
+            reinterpret_cast<unsigned char*>(copied), static_cast<int>(sizeof(copied))) ==
+            static_cast<int>(sizeof(copied)), "Failed to read updated intensity");
+        require(near(copied[0], 11.0) && near(copied[1], 22.0), "Updated intensity did not persist");
+        pcdFieldsDestroy(finalFields);
+
+        std::error_code error;
+        fs::remove(source, error);
+        fs::remove(saved, error);
+        fs::remove(removed, error);
+    }
+
+    void typedFilters()
+    {
+        pcl::PointCloud<pcl::PointXYZI> intensity;
+        for (int i = 0; i < 10; ++i)
+        {
+            pcl::PointXYZI point;
+            point.x = i * 0.2f;
+            point.y = 0.0f;
+            point.z = 0.0f;
+            point.intensity = 10.0f + i;
+            intensity.push_back(point);
+        }
+
+        pcl::PointCloud<pcl::PointXYZI> downsampled;
+        require(typedFilterVoxel(&intensity, &downsampled, 1, 0.5) == 0, "Typed voxel filter failed");
+        require(!downsampled.empty() && downsampled.size() < intensity.size(), "Typed voxel filter produced an unexpected size");
+        require(downsampled[0].intensity >= 10.0f, "Typed voxel filter lost intensity");
+
+        pcl::PointCloud<pcl::PointXYZI> passed;
+        require(typedFilterPassThrough(&intensity, &passed, 1, "x", 0.4, 1.2) == 0, "Typed pass-through failed");
+        require(!passed.empty() && passed[0].intensity >= 10.0f, "Typed pass-through lost intensity");
+
+        pcl::PointCloud<pcl::PointXYZRGB> rgb;
+        pcl::PointXYZRGB red;
+        red.x = 0.0f; red.y = 0.0f; red.z = 0.0f; red.r = 255; red.g = 0; red.b = 0;
+        pcl::PointXYZRGB green;
+        green.x = 1.0f; green.y = 0.0f; green.z = 0.0f; green.r = 0; green.g = 255; green.b = 0;
+        rgb.push_back(red);
+        rgb.push_back(green);
+
+        pcl::PointCloud<pcl::PointXYZRGB> rgbCropped;
+        require(typedFilterCropBox(&rgb, &rgbCropped, 2, 0.5f, -1.0f, -1.0f, 1.5f, 1.0f, 1.0f, 0) == 0,
+            "Typed RGB crop failed");
+        require(rgbCropped.size() == 1, "Typed RGB crop returned the wrong size");
+        require(rgbCropped[0].g == 255 && rgbCropped[0].r == 0, "Typed RGB crop lost the color");
+
+        pcl::PointCloud<pcl::PointNormal> pointNormals;
+        pcl::PointNormal firstNormal;
+        firstNormal.x = 0.0f; firstNormal.y = 0.0f; firstNormal.z = 0.0f;
+        firstNormal.normal_x = 0.0f; firstNormal.normal_y = 0.0f; firstNormal.normal_z = 1.0f;
+        firstNormal.curvature = 0.5f;
+        pcl::PointNormal secondNormal;
+        secondNormal.x = 1.0f; secondNormal.y = 0.0f; secondNormal.z = 0.0f;
+        secondNormal.normal_x = 0.0f; secondNormal.normal_y = 1.0f; secondNormal.normal_z = 0.0f;
+        secondNormal.curvature = 0.25f;
+        pointNormals.push_back(firstNormal);
+        pointNormals.push_back(secondNormal);
+
+        pcl::PointCloud<pcl::PointNormal> pointNormalsCropped;
+        require(typedFilterCropBox(&pointNormals, &pointNormalsCropped, 4,
+            0.5f, -1.0f, -1.0f, 1.5f, 1.0f, 1.0f, 0) == 0, "Typed PointNormal crop failed");
+        require(pointNormalsCropped.size() == 1, "Typed PointNormal crop returned the wrong size");
+        require(near(pointNormalsCropped[0].normal_y, 1.0), "Typed PointNormal crop lost the normal");
+
+        pcl::PointCloud<pcl::PointXYZRGBA> rgba;
+        for (int i = 0; i < 5; ++i)
+        {
+            pcl::PointXYZRGBA point;
+            point.x = i * 0.2f;
+            point.y = 0.0f;
+            point.z = 0.0f;
+            point.r = 10;
+            point.g = 20;
+            point.b = 30;
+            point.a = 128;
+            rgba.push_back(point);
+        }
+
+        pcl::PointCloud<pcl::PointXYZRGBA> rgbaFiltered;
+        require(typedFilterRadius(&rgba, &rgbaFiltered, 3, 1.0f, 1, 0) == 0, "Typed RGBA radius filter failed");
+        require(!rgbaFiltered.empty() && rgbaFiltered[0].a == 128, "Typed RGBA filter lost alpha");
+
+        require(typedFilterVoxel(&intensity, &downsampled, 99, 0.5) == invalid_argument,
+            "Expected an unknown point kind to be rejected");
+    }
+
+    void typedPointClouds()
+    {
+        void* first = createXyzI();
+        void* second = createXyzI();
+        void* output = createXyzI();
+        require(first != nullptr && second != nullptr && output != nullptr, "Failed to create typed clouds");
+
+        pushXyzI(first, 0.0, 0.0, 0.0, 10.0);
+        pushXyzI(second, 1.0, 0.0, 0.0, 20.0);
+        require(countXyzI(first) == 1 && countXyzI(second) == 1, "Typed push failed");
+
+        require(concatenateXyzI(first, second, output) == 0, "Typed concatenation failed");
+        require(countXyzI(output) == 2, "Typed concatenation produced the wrong size");
+
+        double values[4] = {};
+        getXyzI(output, 1, values);
+        require(near(values[0], 1.0) && near(values[3], 20.0), "Typed concatenation lost fields");
+
+        require(concatenateXyzI(nullptr, second, output) == pcl_csharp::invalid_argument,
+            "Expected a null typed input to be rejected");
+
+        deleteXyzI(first);
+        deleteXyzI(second);
+        deleteXyzI(output);
+    }
+
     struct TestCase
     {
         std::string_view name;
@@ -421,6 +606,9 @@ namespace
         { "transform", transform },
         { "concatenate", concatenate },
         { "search_index", searchIndex },
+        { "pcd_fields_write", pcdFieldsWrite },
+        { "typed_filters", typedFilters },
+        { "typed_point_clouds", typedPointClouds },
         { "invalid_input", invalidInput },
     };
 }

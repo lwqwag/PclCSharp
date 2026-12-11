@@ -103,7 +103,7 @@ Managed-only build:
 dotnet build PclCSharp.sln -c Release -p:Platform=x64
 ```
 
-Native tests (16 cases covering filters, features, segmentation, fitting, surface, registration, transforms, concatenation and search indexes):
+Native tests (19 cases covering filters, features, segmentation, fitting, surface, registration, transforms, concatenation, search indexes, PCD field writes and field-preserving filters):
 
 ```powershell
 ctest --test-dir build -C Release --output-on-failure -L native
