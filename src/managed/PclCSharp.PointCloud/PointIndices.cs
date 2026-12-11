@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 namespace PointCloudSharp
 {
-    public class PointIndices
+    public class PointIndices : IDisposable
     {
         //返回一个空的点云索引指针
         [DllImport(PointCloudNative.Library, EntryPoint = "CreatePointIndices", ExactSpelling = true)]
@@ -31,7 +31,7 @@ namespace PointCloudSharp
 
 
         //字段
-        private IntPtr _PointIndicesPointer;
+        private readonly NativeSafeHandle _handle;
         private int _Size;
         //不用布尔值bool是因为C#中bool占4个字节，C++中占1个字节，直接传递会因为字节不一样出错
 
@@ -40,7 +40,7 @@ namespace PointCloudSharp
         {
             get
             {
-                _Size = CountPointIndices(_PointIndicesPointer);
+                _Size = CountPointIndices(Handle);
                 return _Size;
             }
 
@@ -50,7 +50,7 @@ namespace PointCloudSharp
         {
             get
             {
-                return _PointIndicesPointer;
+                return Handle;
             }
 
         }
@@ -59,31 +59,47 @@ namespace PointCloudSharp
         ///@details 初始化一个空的点云对象
         public PointIndices()
         {
-            _PointIndicesPointer = CreatePointIndices();
+            _handle = new NativeSafeHandle(CreatePointIndices(), DeletePointIndices);
         }
 
 
         ///@brief 无参析构函数
         ///@details 内存管理。当对象的生存期结束时，释放掉点云对象内存。这里容易出现野指针，万分注意！
-        ~PointIndices()
-        {
-            DeletePointIndices(_PointIndicesPointer);
-        }
 
         ///@brief 根据索引获得对应的点索引指针
         ///@param index 索引号
         public IntPtr GetPointIndice(int index)
         {
-            return getPointIndice(_PointIndicesPointer, index);
+            return getPointIndice(Handle, index);
         }
 
         ///@brief 根据索引获得对应点云簇索引的总大小
         ///@param index 索引号
         public int GetSizeOfIndice(int index)
         {
-            return getSizeOfIndice(_PointIndicesPointer, index);
+            return getSizeOfIndice(Handle, index);
         }
 
+
+        public void Dispose()
+        {
+            _handle.Dispose();
+        }
+
+        private void ThrowIfDisposed()
+        {
+            if (_handle.IsClosed)
+                throw new ObjectDisposedException(nameof(PointIndices));
+        }
+
+        private IntPtr Handle
+        {
+            get
+            {
+                ThrowIfDisposed();
+                return _handle.DangerousGetHandle();
+            }
+        }
 
     }
 }

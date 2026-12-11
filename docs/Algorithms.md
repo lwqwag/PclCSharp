@@ -152,3 +152,17 @@ output.Save("triangle.ply");
 ```
 
 `PolygonMesh` 按扩展名选择格式：`.obj`、`.ply`、`.stl`。STL 只支持三角形，保存时会把多边形按扇形三角化；读取时保留文件中的面片索引。
+
+## 资源释放
+
+`PointCloudXYZ`、`PointCloudXYZI`、`PointCloudXYZRGB`、`PointIndices`、`KdTreeIndex`、`OctreeIndex`、`PcdFields`、`PolygonMesh` 都实现了 `IDisposable`，内部用 `SafeHandle` 管理 native 指针：
+
+```csharp
+using (var cloud = new PointCloudXYZ())
+using (var mesh = PolygonMesh.Load("model.ply"))
+{
+    // ...
+}
+```
+
+释放后继续访问 `PointCloudXYZPointer` / `PointCloudXYZIPointer` 等指针属性会抛出 `ObjectDisposedException`，不会再出现悬空指针。`KdTreeIndex` / `OctreeIndex` 构造时会复制点云，因此释放或修改原有点云不会影响索引。

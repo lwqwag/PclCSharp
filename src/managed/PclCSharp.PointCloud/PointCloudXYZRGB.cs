@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace PointCloudSharp
 {
     /// <summary>Point cloud with per-point RGB color (PCL PointXYZRGB).</summary>
-    public class PointCloudXYZRGB
+    public class PointCloudXYZRGB : IDisposable
     {
         [DllImport(PointCloudNative.Library, EntryPoint = "createXyzRgb", ExactSpelling = true)]
         public static extern IntPtr CreatePointCloud();
@@ -44,40 +44,38 @@ namespace PointCloudSharp
         [DllImport(PointCloudNative.Library, EntryPoint = "convertXyzRgbToXyz", ExactSpelling = true)]
         public static extern int ConvertToXyz(IntPtr input, IntPtr output);
 
-        private readonly IntPtr _pointer;
+        private readonly NativeSafeHandle _handle;
 
         public PointCloudXYZRGB()
         {
-            _pointer = CreatePointCloud();
+            _handle = new NativeSafeHandle(CreatePointCloud(), DeletePointCloud);
         }
 
         public PointCloudXYZRGB(string path)
         {
-            _pointer = CreatePointCloud();
-            if (LoadFile(path, _pointer) != 0)
+            _handle = new NativeSafeHandle(CreatePointCloud(), DeletePointCloud);
+            if (LoadFile(path, Handle) != 0)
+            {
+                _handle.Dispose();
                 throw new System.IO.IOException("Failed to load the point cloud: " + path);
-        }
-
-        ~PointCloudXYZRGB()
-        {
-            DeletePointCloud(_pointer);
+            }
         }
 
         public IntPtr PointCloudXYZRGBPointer
         {
-            get { return _pointer; }
+            get { return Handle; }
         }
 
         public int Size
         {
-            get { return CountPointCloud(_pointer); }
+            get { return CountPointCloud(Handle); }
         }
 
         public void GetPointValues(
             int index, out double x, out double y, out double z, out byte red, out byte green, out byte blue)
         {
             var values = new double[6];
-            GetPoint(_pointer, index, values);
+            GetPoint(Handle, index, values);
             x = values[0];
             y = values[1];
             z = values[2];
@@ -89,34 +87,34 @@ namespace PointCloudSharp
         public void SetPointValues(
             int index, double x, double y, double z, byte red, byte green, byte blue)
         {
-            SetPoint(_pointer, index, x, y, z, red, green, blue);
+            SetPoint(Handle, index, x, y, z, red, green, blue);
         }
 
         public void Push(double x, double y, double z, byte red, byte green, byte blue)
         {
-            PushPoint(_pointer, x, y, z, red, green, blue);
+            PushPoint(Handle, x, y, z, red, green, blue);
         }
 
         public void Clear()
         {
-            ClearPoints(_pointer);
+            ClearPoints(Handle);
         }
 
         public void Resize(int size)
         {
-            ResizePoints(_pointer, size);
+            ResizePoints(Handle, size);
         }
 
         public void Save(string path, bool binary = true)
         {
-            if (SaveFile(path, _pointer, binary ? 1 : 0) != 0)
+            if (SaveFile(path, Handle, binary ? 1 : 0) != 0)
                 throw new System.IO.IOException("Failed to save the point cloud: " + path);
         }
 
         public PointCloudXYZ ToXyz()
         {
             var result = new PointCloudXYZ();
-            if (ConvertToXyz(_pointer, result.PointCloudXYZPointer) != 0)
+            if (ConvertToXyz(Handle, result.PointCloudXYZPointer) != 0)
                 throw new InvalidOperationException("Failed to convert the point cloud to XYZ.");
             return result;
         }
@@ -125,9 +123,29 @@ namespace PointCloudSharp
         {
             if (cloud == null) throw new ArgumentNullException(nameof(cloud));
             var result = new PointCloudXYZRGB();
-            if (ConvertFromXyz(cloud.PointCloudXYZPointer, result._pointer) != 0)
+            if (ConvertFromXyz(cloud.PointCloudXYZPointer, result.Handle) != 0)
                 throw new InvalidOperationException("Failed to convert the XYZ point cloud.");
             return result;
         }
+        public void Dispose()
+        {
+            _handle.Dispose();
+        }
+
+        private void ThrowIfDisposed()
+        {
+            if (_handle.IsClosed)
+                throw new ObjectDisposedException(nameof(PointCloudXYZRGB));
+        }
+
+        private IntPtr Handle
+        {
+            get
+            {
+                ThrowIfDisposed();
+                return _handle.DangerousGetHandle();
+            }
+        }
+
     }
 }

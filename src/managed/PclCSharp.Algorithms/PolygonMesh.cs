@@ -18,48 +18,42 @@ namespace PclCSharp
         private static extern void meshDestroy(IntPtr handle);
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-        private static extern int meshLoad(IntPtr handle, [MarshalAs(UnmanagedType.LPStr)] string path);
+        private static extern int meshLoad(NativeSafeHandle handle, [MarshalAs(UnmanagedType.LPStr)] string path);
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-        private static extern int meshSave(IntPtr handle, [MarshalAs(UnmanagedType.LPStr)] string path, int binary);
+        private static extern int meshSave(NativeSafeHandle handle, [MarshalAs(UnmanagedType.LPStr)] string path, int binary);
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-        private static extern int meshVertexCount(IntPtr handle);
+        private static extern int meshVertexCount(NativeSafeHandle handle);
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-        private static extern int meshCopyVerticesToCloud(IntPtr handle, IntPtr cloud);
+        private static extern int meshCopyVerticesToCloud(NativeSafeHandle handle, IntPtr cloud);
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-        private static extern int meshPolygonCount(IntPtr handle);
+        private static extern int meshPolygonCount(NativeSafeHandle handle);
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-        private static extern int meshPolygonSize(IntPtr handle, int index);
+        private static extern int meshPolygonSize(NativeSafeHandle handle, int index);
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-        private static extern int meshCopyPolygon(IntPtr handle, int index, [Out] int[] indices, int capacity);
+        private static extern int meshCopyPolygon(NativeSafeHandle handle, int index, [Out] int[] indices, int capacity);
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-        private static extern int meshSetVertices(IntPtr handle, IntPtr vertices);
+        private static extern int meshSetVertices(NativeSafeHandle handle, IntPtr vertices);
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-        private static extern int meshAddPolygon(IntPtr handle, [In] int[] indices, int count);
+        private static extern int meshAddPolygon(NativeSafeHandle handle, [In] int[] indices, int count);
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-        private static extern int meshClearPolygons(IntPtr handle);
+        private static extern int meshClearPolygons(NativeSafeHandle handle);
 
-        private IntPtr _handle;
-        private bool _disposed;
+        private readonly NativeSafeHandle _handle;
 
         public PolygonMesh()
         {
-            _handle = meshCreate();
-            if (_handle == IntPtr.Zero)
+            _handle = new NativeSafeHandle(meshCreate(), meshDestroy);
+            if (_handle.IsInvalid)
                 throw new InvalidOperationException("Failed to create the polygon mesh.");
-        }
-
-        ~PolygonMesh()
-        {
-            Dispose(false);
         }
 
         public static PolygonMesh Load(string path)
@@ -173,23 +167,12 @@ namespace PclCSharp
 
         public void Dispose()
         {
-            Dispose(true);
-            GC.SuppressFinalize(this);
-        }
-
-        private void Dispose(bool disposing)
-        {
-            if (_handle != IntPtr.Zero)
-            {
-                meshDestroy(_handle);
-                _handle = IntPtr.Zero;
-            }
-            _disposed = true;
+            _handle.Dispose();
         }
 
         private void ThrowIfDisposed()
         {
-            if (_disposed)
+            if (_handle.IsClosed)
                 throw new ObjectDisposedException(nameof(PolygonMesh));
         }
     }

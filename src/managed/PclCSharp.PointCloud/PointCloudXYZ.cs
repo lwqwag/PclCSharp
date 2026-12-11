@@ -15,7 +15,7 @@ using System.Threading.Tasks;
 
 namespace PointCloudSharp
 {
-    public class PointCloudXYZ
+    public class PointCloudXYZ : IDisposable
     {
         //返回一个空的点云对象指针
         [DllImport(PointCloudNative.Library, EntryPoint = "CreatePointCloud", ExactSpelling = true)]
@@ -86,7 +86,7 @@ namespace PointCloudSharp
 
 
         //字段
-        private IntPtr _PointCloudPointer;
+        private readonly NativeSafeHandle _handle;
         private int _Width;
         private int _Height;
         private int _Size;
@@ -105,14 +105,14 @@ namespace PointCloudSharp
         {
             get
             {
-                _Width = getPointCloudW(_PointCloudPointer);
+                _Width = getPointCloudW(Handle);
                 return _Width;
             }
             set
             {
                 if (value < 0)
                     throw new ArgumentOutOfRangeException(nameof(value));
-                setPointCloudW(_PointCloudPointer, value);
+                setPointCloudW(Handle, value);
             }
 
         }
@@ -121,14 +121,14 @@ namespace PointCloudSharp
         {
             get
             {
-                _Height = getPointCloudH(_PointCloudPointer);
+                _Height = getPointCloudH(Handle);
                 return _Height;
             }
             set
             {
                 if (value < 0)
                     throw new ArgumentOutOfRangeException(nameof(value));
-                setPointCloudH(_PointCloudPointer, value);
+                setPointCloudH(Handle, value);
             }
 
         }
@@ -136,15 +136,15 @@ namespace PointCloudSharp
         /// <summary>Gets or sets the PCL <c>is_dense</c> flag (no invalid points).</summary>
         public bool IsDense
         {
-            get { return getPointCloudIsDense(_PointCloudPointer) != 0; }
-            set { setPointCloudIsDense(_PointCloudPointer, value ? 1 : 0); }
+            get { return getPointCloudIsDense(Handle) != 0; }
+            set { setPointCloudIsDense(Handle, value ? 1 : 0); }
         }
         // 声明 size 属性
         public int Size
         {
             get
             {
-                _Size = CountPointCloud(_PointCloudPointer);
+                _Size = CountPointCloud(Handle);
                 return _Size;
             }
 
@@ -164,7 +164,7 @@ namespace PointCloudSharp
         //        //    return _MinMaxXYZ[0];
         //        //}
                 
-        //        getMinMaxXYZ(_PointCloudPointer, _MinMaxXYZ);
+        //        getMinMaxXYZ(Handle, _MinMaxXYZ);
         //        return _MinMaxXYZ[0];
         //    }
 
@@ -175,7 +175,7 @@ namespace PointCloudSharp
         {
             get
             {
-                return _PointCloudPointer;
+                return Handle;
             }
 
         }
@@ -186,44 +186,40 @@ namespace PointCloudSharp
         {
             //_MinMaxXYZ = new double[6] { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,};
             
-            _PointCloudPointer = CreatePointCloud();
+            _handle = new NativeSafeHandle(CreatePointCloud(), DeletePointCloud);
         }
 
         ///@brief 有参构造函数
-        ///@details 传入点云文件地址，加载对应的点云对象到_PointCloudPointer中
+        ///@details 传入点云文件地址，加载对应的点云对象到Handle中
         ///@param path 点云文件路径
         public PointCloudXYZ(string path)
         {
             //_MinMaxXYZ = new double[6] { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, };
-            _PointCloudPointer = loadPcFile(path);
+            _handle = new NativeSafeHandle(loadPcFile(path), DeletePointCloud);
 
         }
         ///@brief 无参析构函数
         ///@details 内存管理。当对象的生存期结束时，释放掉点云对象内存。这里容易出现野指针，万分注意！
-        ~PointCloudXYZ()
-        {
-            DeletePointCloud(_PointCloudPointer);
-        }
 
         ///@brief 获得某点的X值
         ///@param index 点的索引号
         public double GetX(int index)
         {
-            return getX(_PointCloudPointer, index);
+            return getX(Handle, index);
         }
 
         ///@brief 获得某点的Y值
         ///@param index 点的索引号
         public double GetY(int index)
         {
-            return getY(_PointCloudPointer, index);
+            return getY(Handle, index);
         }
 
         ///@brief 获得某点的Z值
         ///@param index 点的索引号
         public double GetZ(int index)
         {
-            return getZ(_PointCloudPointer, index);
+            return getZ(Handle, index);
         }
 
         ///@brief 根据索引改变某点的X值
@@ -231,7 +227,7 @@ namespace PointCloudSharp
         ///@param x 想要改变的值
         public void SetX(int index,double x)
         {
-            setX(_PointCloudPointer, index,x);
+            setX(Handle, index,x);
         }
 
         ///@brief 根据索引改变某点的Y值
@@ -239,7 +235,7 @@ namespace PointCloudSharp
         ///@param y 想要改变的值
         public void SetY(int index, double y)
         {
-            setY(_PointCloudPointer, index, y);
+            setY(Handle, index, y);
         }
 
         ///@brief 根据索引改变某点的Z值
@@ -247,14 +243,14 @@ namespace PointCloudSharp
         ///@param z 想要改变的值
         public void SetZ(int index, double z)
         {
-            setZ(_PointCloudPointer, index, z);
+            setZ(Handle, index, z);
         }
 
         ///@brief 重置点云大小
         ///@param size 点云的大小
         public void ReSize(int size)
         {
-            reSize(_PointCloudPointer, size);
+            reSize(Handle, size);
         }
 
         ///@brief 压入一个点，压入的位置在元素最后面
@@ -263,19 +259,19 @@ namespace PointCloudSharp
         ///@param z 压入点的z值
         public void Push(double x, double y, double z)
         {
-            push(_PointCloudPointer, x, y, z);
+            push(Handle, x, y, z);
         }
 
         ///@brief 弹出一个点，类似于出栈，弹出的是元素中最后一个点
         public void Pop()
         {
-            pop(_PointCloudPointer);
+            pop(Handle);
         }
 
         ///@brief 清空点云对象中所有点，对象的size属性变为0
         public void Clear()
         {
-            clear(_PointCloudPointer);
+            clear(Handle);
         }
 
         /// <summary>Sets the Width/Height metadata without changing the point count.</summary>
@@ -283,8 +279,8 @@ namespace PointCloudSharp
         {
             if (width < 0) throw new ArgumentOutOfRangeException(nameof(width));
             if (height < 0) throw new ArgumentOutOfRangeException(nameof(height));
-            setPointCloudW(_PointCloudPointer, width);
-            setPointCloudH(_PointCloudPointer, height);
+            setPointCloudW(Handle, width);
+            setPointCloudH(Handle, height);
         }
 
         /// <summary>
@@ -295,7 +291,7 @@ namespace PointCloudSharp
         {
             if (width < 0) throw new ArgumentOutOfRangeException(nameof(width));
             if (height < 0) throw new ArgumentOutOfRangeException(nameof(height));
-            resizeOrganized(_PointCloudPointer, width, height);
+            resizeOrganized(Handle, width, height);
         }
 
         /// <summary>Returns the point index of an organized cloud for the given row and column.</summary>
@@ -312,7 +308,27 @@ namespace PointCloudSharp
         ///第一第二个元素依次是x的最小值、最大值，第三第四个元素是y的最小最大值，后面依次类推
         public void GetMinMaxXYZ(double[] out_res)
         {
-            getMinMaxXYZ(_PointCloudPointer, out_res);
+            getMinMaxXYZ(Handle, out_res);
+        }
+
+        public void Dispose()
+        {
+            _handle.Dispose();
+        }
+
+        private void ThrowIfDisposed()
+        {
+            if (_handle.IsClosed)
+                throw new ObjectDisposedException(nameof(PointCloudXYZ));
+        }
+
+        private IntPtr Handle
+        {
+            get
+            {
+                ThrowIfDisposed();
+                return _handle.DangerousGetHandle();
+            }
         }
 
     }

@@ -18,24 +18,24 @@ namespace PclCSharp
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
         private static extern int kdTreeIndexNearestKSearch(
-            IntPtr index, float x, float y, float z, int k, [Out] int[] indices, [Out] float[] sqrDistances);
+            NativeSafeHandle index, float x, float y, float z, int k, [Out] int[] indices, [Out] float[] sqrDistances);
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
         private static extern int kdTreeIndexRadiusSearch(
-            IntPtr index, float x, float y, float z, float radius, int maxNeighbors,
+            NativeSafeHandle index, float x, float y, float z, float radius, int maxNeighbors,
             [Out] int[] indices, [Out] float[] sqrDistances);
 
-        private IntPtr _handle;
-        private bool _disposed;
+        private readonly NativeSafeHandle _handle;
 
         public KdTreeIndex(PointCloudXYZ cloud)
         {
             if (cloud == null)
                 throw new ArgumentNullException(nameof(cloud));
 
-            _handle = kdTreeIndexCreate(CloudAlgorithmInterop.GetPointer(cloud, nameof(cloud)));
+            _handle = new NativeSafeHandle(
+                kdTreeIndexCreate(CloudAlgorithmInterop.GetPointer(cloud, nameof(cloud))), kdTreeIndexDestroy);
             GC.KeepAlive(cloud);
-            if (_handle == IntPtr.Zero)
+            if (_handle.IsInvalid)
                 throw new InvalidOperationException("Failed to build the kd-tree index.");
         }
 
@@ -91,28 +91,12 @@ namespace PclCSharp
 
         public void Dispose()
         {
-            Dispose(true);
-            GC.SuppressFinalize(this);
-        }
-
-        ~KdTreeIndex()
-        {
-            Dispose(false);
-        }
-
-        private void Dispose(bool disposing)
-        {
-            if (_handle != IntPtr.Zero)
-            {
-                kdTreeIndexDestroy(_handle);
-                _handle = IntPtr.Zero;
-            }
-            _disposed = true;
+            _handle.Dispose();
         }
 
         private void ThrowIfDisposed()
         {
-            if (_disposed)
+            if (_handle.IsClosed)
                 throw new ObjectDisposedException(nameof(KdTreeIndex));
         }
 
@@ -139,19 +123,18 @@ namespace PclCSharp
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
         private static extern int octreeIndexNearestKSearch(
-            IntPtr index, float x, float y, float z, int k, [Out] int[] indices, [Out] float[] sqrDistances);
+            NativeSafeHandle index, float x, float y, float z, int k, [Out] int[] indices, [Out] float[] sqrDistances);
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
         private static extern int octreeIndexRadiusSearch(
-            IntPtr index, float x, float y, float z, float radius, int maxNeighbors,
+            NativeSafeHandle index, float x, float y, float z, float radius, int maxNeighbors,
             [Out] int[] indices, [Out] float[] sqrDistances);
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
         private static extern int octreeIndexVoxelSearch(
-            IntPtr index, float x, float y, float z, int[] indices, int capacity);
+            NativeSafeHandle index, float x, float y, float z, int[] indices, int capacity);
 
-        private IntPtr _handle;
-        private bool _disposed;
+        private readonly NativeSafeHandle _handle;
 
         public OctreeIndex(PointCloudXYZ cloud, double resolution)
         {
@@ -160,10 +143,11 @@ namespace PclCSharp
             if (!(resolution > 0) || double.IsInfinity(resolution))
                 throw new ArgumentOutOfRangeException(nameof(resolution));
 
-            _handle = octreeIndexCreate(
-                CloudAlgorithmInterop.GetPointer(cloud, nameof(cloud)), (float)resolution);
+            _handle = new NativeSafeHandle(
+                octreeIndexCreate(CloudAlgorithmInterop.GetPointer(cloud, nameof(cloud)), (float)resolution),
+                octreeIndexDestroy);
             GC.KeepAlive(cloud);
-            if (_handle == IntPtr.Zero)
+            if (_handle.IsInvalid)
                 throw new InvalidOperationException("Failed to build the octree index.");
         }
 
@@ -241,28 +225,12 @@ namespace PclCSharp
 
         public void Dispose()
         {
-            Dispose(true);
-            GC.SuppressFinalize(this);
-        }
-
-        ~OctreeIndex()
-        {
-            Dispose(false);
-        }
-
-        private void Dispose(bool disposing)
-        {
-            if (_handle != IntPtr.Zero)
-            {
-                octreeIndexDestroy(_handle);
-                _handle = IntPtr.Zero;
-            }
-            _disposed = true;
+            _handle.Dispose();
         }
 
         private void ThrowIfDisposed()
         {
-            if (_disposed)
+            if (_handle.IsClosed)
                 throw new ObjectDisposedException(nameof(OctreeIndex));
         }
 

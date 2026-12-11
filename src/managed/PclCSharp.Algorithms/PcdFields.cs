@@ -50,24 +50,23 @@ namespace PclCSharp
         private static extern void pcdFieldsDestroy(IntPtr handle);
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-        private static extern int pcdFieldsPointCount(IntPtr handle);
+        private static extern int pcdFieldsPointCount(NativeSafeHandle handle);
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-        private static extern int pcdFieldsFieldCount(IntPtr handle);
+        private static extern int pcdFieldsFieldCount(NativeSafeHandle handle);
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
         private static extern int pcdFieldsFieldInfo(
-            IntPtr handle, int index, [Out] byte[] name, int nameCapacity,
+            NativeSafeHandle handle, int index, [Out] byte[] name, int nameCapacity,
             out int offset, out int dataType, out int count);
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
         private static extern int pcdFieldsCopyField(
-            IntPtr handle, [MarshalAs(UnmanagedType.LPStr)] string name, [Out] byte[] buffer, int bufferSize);
+            NativeSafeHandle handle, [MarshalAs(UnmanagedType.LPStr)] string name, [Out] byte[] buffer, int bufferSize);
 
-        private IntPtr _handle;
-        private bool _disposed;
+        private readonly NativeSafeHandle _handle;
 
-        private PcdFields(IntPtr handle, int pointCount, PcdField[] fields)
+        private PcdFields(NativeSafeHandle handle, int pointCount, PcdField[] fields)
         {
             _handle = handle;
             PointCount = pointCount;
@@ -80,9 +79,12 @@ namespace PclCSharp
         public static PcdFields Load(string path)
         {
             if (path == null) throw new ArgumentNullException(nameof(path));
-            var handle = pcdFieldsLoad(path);
-            if (handle == IntPtr.Zero)
+            var handle = new NativeSafeHandle(pcdFieldsLoad(path), pcdFieldsDestroy);
+            if (handle.IsInvalid)
+            {
+                handle.Dispose();
                 throw new IOException("Failed to read the PCD header/data: " + path);
+            }
 
             try
             {
@@ -109,7 +111,7 @@ namespace PclCSharp
             }
             catch
             {
-                pcdFieldsDestroy(handle);
+                handle.Dispose();
                 throw;
             }
         }
@@ -201,28 +203,12 @@ namespace PclCSharp
 
         public void Dispose()
         {
-            Dispose(true);
-            GC.SuppressFinalize(this);
-        }
-
-        ~PcdFields()
-        {
-            Dispose(false);
-        }
-
-        private void Dispose(bool disposing)
-        {
-            if (_handle != IntPtr.Zero)
-            {
-                pcdFieldsDestroy(_handle);
-                _handle = IntPtr.Zero;
-            }
-            _disposed = true;
+            _handle.Dispose();
         }
 
         private void ThrowIfDisposed()
         {
-            if (_disposed)
+            if (_handle.IsClosed)
                 throw new ObjectDisposedException(nameof(PcdFields));
         }
 
