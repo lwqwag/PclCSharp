@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using PointCloudSharp;
 
 namespace PclCSharp
 {
@@ -92,5 +93,14 @@ namespace PclCSharp
 
             return found;
         }
+        /// <summary>Returns the indices of the points that share the query point's voxel.</summary>
+        public static int[] VoxelSearch(PointCloudXYZ cloud, double resolution, double x, double y, double z)
+        {
+            using (var index = new OctreeIndex(cloud, resolution))
+            {
+                return index.VoxelSearch(x, y, z);
+            }
+        }
+
     }
 }

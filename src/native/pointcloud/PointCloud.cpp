@@ -6,6 +6,8 @@
 #include <pcl/io/ply_io.h>
 #include <pcl/io/pcd_io.h>
 #include <pcl/common/common.h>
+#include <cstdint>
+#include <limits>
 
 /*
  * Copyright (c) 2022, 舒登登
@@ -73,11 +75,7 @@ HEAD int CallingConvention getPointCloudH(pcl::PointCloud<pcl::PointXYZ> * pc)
 //返回点云宽度
 HEAD int CallingConvention getPointCloudW(pcl::PointCloud<pcl::PointXYZ> * pc)
 {
-	//直接使用pc->width的话，则这个值只有一开始的时候会变，假如点云大小改变，这个值是不会变的
-	//因为它只是一个属性，并不会随着点云大小改变而自适应改变值
-	//鉴于大部分点云都是无序点云，width值就是size值，所以这里直接用size方法
-
-	return  pc->size();
+	return  pc->width;
 }
 
 //返回点云xyz的极值
@@ -128,26 +126,106 @@ HEAD void CallingConvention setZ(pcl::PointCloud<pcl::PointXYZ> * pc, int index,
 }
 
 //改变点云的大小
+
+// Set the width metadata without changing the point count.
+HEAD void CallingConvention setPointCloudW(pcl::PointCloud<pcl::PointXYZ> * pc, int width)
+{
+	if (pc != nullptr && width >= 0)
+	{
+		pc->width = static_cast<std::uint32_t>(width);
+	}
+}
+
+// Set the height metadata without changing the point count.
+HEAD void CallingConvention setPointCloudH(pcl::PointCloud<pcl::PointXYZ> * pc, int height)
+{
+	if (pc != nullptr && height >= 0)
+	{
+		pc->height = static_cast<std::uint32_t>(height);
+	}
+}
+
+// Read the is_dense flag.
+HEAD int CallingConvention getPointCloudIsDense(pcl::PointCloud<pcl::PointXYZ> * pc)
+{
+	return (pc != nullptr && pc->is_dense) ? 1 : 0;
+}
+
+// Set the is_dense flag.
+HEAD void CallingConvention setPointCloudIsDense(pcl::PointCloud<pcl::PointXYZ> * pc, int is_dense)
+{
+	if (pc != nullptr)
+	{
+		pc->is_dense = (is_dense != 0);
+	}
+}
+
+// Build an organized cloud: set width/height and resize the points to width*height.
+HEAD void CallingConvention resizeOrganized(pcl::PointCloud<pcl::PointXYZ> * pc, int width, int height)
+{
+	if (pc == nullptr || width < 0 || height < 0)
+	{
+		return;
+	}
+	const std::size_t total = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+	if (total > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+	{
+		return;
+	}
+	pc->points.resize(total);
+	pc->width = static_cast<std::uint32_t>(width);
+	pc->height = static_cast<std::uint32_t>(height);
+}
+
 HEAD void CallingConvention reSize(pcl::PointCloud<pcl::PointXYZ> * pc, int size)
 {
-	pc->points.resize(size);
+	if (pc == nullptr || size < 0)
+	{
+		return;
+	}
+	pc->points.resize(static_cast<std::size_t>(size));
+	pc->width = static_cast<std::uint32_t>(size);
+	pc->height = size > 0 ? 1 : 0;
+
 }
 //压入一个点
 HEAD void CallingConvention push(pcl::PointCloud<pcl::PointXYZ> * pc, double x, double y, double z)
 {
+	if (pc == nullptr)
+	{
+		return;
+	}
 	pcl::PointXYZ p(x, y, z);
 	pc->points.push_back(p);
+	pc->width = static_cast<std::uint32_t>(pc->size());
+	pc->height = 1;
+
 }
 //弹出一个点
 HEAD void CallingConvention pop(pcl::PointCloud<pcl::PointXYZ> * pc)
 {
+	if (pc == nullptr || pc->points.empty())
+	{
+		return;
+	}
 	pc->points.pop_back();
+	pc->width = static_cast<std::uint32_t>(pc->size());
+	pc->height = pc->points.empty() ? 0 : 1;
+
 }
 
 //清空点云对象中所有点
 HEAD void CallingConvention clear(pcl::PointCloud<pcl::PointXYZ> * pc)
 {
+	if (pc == nullptr)
+	{
+		return;
+	}
 	pc->clear();
+	pc->width = 0;
+	pc->height = 0;
+	pc->is_dense = true;
+
 }
 
 #endif

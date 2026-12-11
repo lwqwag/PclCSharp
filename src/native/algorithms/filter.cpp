@@ -88,3 +88,34 @@ HEAD void CallingConvention radiusFilter(pcl::PointCloud<pcl::PointXYZ> * in_pc,
 	ror.setMinNeighborsInRadius(num_thresh);
 	ror.filter(*out_pc);
 }
+HEAD void CallingConvention staFilterEx(pcl::PointCloud<pcl::PointXYZ> * in_pc,
+	int neighbor_num, float thresh, int negative,
+	pcl::PointCloud<pcl::PointXYZ> * out_pc)
+{
+	if (in_pc == nullptr || out_pc == nullptr)
+	{
+		return;
+	}
+	pcl::StatisticalOutlierRemoval<pcl::PointXYZ> sta;
+	sta.setInputCloud(in_pc->makeShared());
+	sta.setMeanK(neighbor_num);
+	sta.setStddevMulThresh(thresh);
+	sta.setNegative(negative != 0);
+	sta.filter(*out_pc);
+}
+
+HEAD void CallingConvention radiusFilterEx(pcl::PointCloud<pcl::PointXYZ> * in_pc,
+	double radius, int num_thresh, int negative,
+	pcl::PointCloud<pcl::PointXYZ> * out_pc)
+{
+	if (in_pc == nullptr || out_pc == nullptr)
+	{
+		return;
+	}
+	pcl::RadiusOutlierRemoval<pcl::PointXYZ> ror;
+	ror.setInputCloud(in_pc->makeShared());
+	ror.setRadiusSearch(radius);
+	ror.setMinNeighborsInRadius(num_thresh);
+	ror.setNegative(negative != 0);
+	ror.filter(*out_pc);
+}

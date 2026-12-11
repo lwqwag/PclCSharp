@@ -89,3 +89,10 @@ HEAD void CallingConvention staFilter(pcl::PointCloud<pcl::PointXYZ> * in_pc,
 HEAD void CallingConvention radiusFilter(pcl::PointCloud<pcl::PointXYZ> * in_pc,
 	                                     double radius, int num_thresh,
 	                                     pcl::PointCloud<pcl::PointXYZ> * out_pc);
+HEAD void CallingConvention staFilterEx(pcl::PointCloud<pcl::PointXYZ> * in_pc,
+	int neighbor_num, float thresh, int negative,
+	pcl::PointCloud<pcl::PointXYZ> * out_pc);
+
+HEAD void CallingConvention radiusFilterEx(pcl::PointCloud<pcl::PointXYZ> * in_pc,
+	double radius, int num_thresh, int negative,
+	pcl::PointCloud<pcl::PointXYZ> * out_pc);

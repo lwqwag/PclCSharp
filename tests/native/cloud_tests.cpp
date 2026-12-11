@@ -324,6 +324,81 @@ namespace
         require(short_buffer == 123.0f, "Invalid normal result overwrote the caller's buffer");
     }
 
+
+    void transform()
+    {
+        Cloud input = makeVolume();
+        Cloud output;
+
+        float identity[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+        require(cloudTransform(&input, &output, identity) == 0, "Identity transform failed");
+        require(output.size() == input.size(), "Identity transform changed the point count");
+        for (std::size_t i = 0; i < input.size(); ++i)
+        {
+            require(near(output[i].x, input[i].x) && near(output[i].y, input[i].y) && near(output[i].z, input[i].z),
+                "Identity transform changed coordinates");
+        }
+
+        float translate[16] = {1,0,0,5, 0,1,0,-2, 0,0,1,0.5f, 0,0,0,1};
+        require(cloudTransform(&input, &output, translate) == 0, "Translation transform failed");
+        require(near(output[0].x, input[0].x + 5) && near(output[0].y, input[0].y - 2) && near(output[0].z, input[0].z + 0.5),
+            "Translation transform produced wrong coordinates");
+
+        float invalid[16] = {};
+        invalid[0] = std::numeric_limits<float>::quiet_NaN();
+        require(cloudTransform(&input, &output, invalid) == invalid_argument, "Expected a non-finite matrix to be rejected");
+        require(cloudTransform(nullptr, &output, identity) == invalid_argument, "Expected a null input to be rejected");
+    }
+
+    void concatenate()
+    {
+        Cloud first = makeVolume();
+        Cloud second = makeVolume(10, 0, 0);
+        Cloud output;
+        require(cloudConcatenate(&first, &second, &output) == 0, "Concatenate failed");
+        require(output.size() == first.size() + second.size(), "Concatenate produced the wrong size");
+        require(near(output[0].x, first[0].x), "Concatenate order mismatch");
+        require(near(output[first.size()].x, second[0].x), "Concatenate second half mismatch");
+        require(cloudConcatenate(nullptr, &second, &output) == invalid_argument, "Expected a null input to be rejected");
+    }
+
+    void searchIndex()
+    {
+        Cloud cloud = makeVolume();
+        void* index = kdTreeIndexCreate(&cloud);
+        require(index != nullptr, "Failed to create the kd-tree index");
+
+        int indices[3] = {};
+        float distances[3] = {};
+        const int found = kdTreeIndexNearestKSearch(index, 0.0f, 0.0f, 0.0f, 3, indices, distances);
+        require(found == 3, "Kd-tree nearest search returned the wrong count");
+        for (int i = 0; i < found; ++i)
+        {
+            require(indices[i] >= 0 && static_cast<std::size_t>(indices[i]) < cloud.size(), "Kd-tree index out of range");
+        }
+
+        const int capacity = static_cast<int>(cloud.size());
+        std::vector<int> radius_indices(static_cast<std::size_t>(capacity));
+        std::vector<float> radius_distances(static_cast<std::size_t>(capacity));
+        const int radius_found = kdTreeIndexRadiusSearch(
+            index, 0.0f, 0.0f, 0.0f, 1e6f, capacity, radius_indices.data(), radius_distances.data());
+        require(radius_found == capacity, "Kd-tree radius search returned the wrong count");
+        kdTreeIndexDestroy(index);
+
+        void* octree = octreeIndexCreate(&cloud, 1.0f);
+        require(octree != nullptr, "Failed to create the octree index");
+        std::vector<int> voxel_indices(static_cast<std::size_t>(capacity));
+        const int voxel_found = octreeIndexVoxelSearch(
+            octree, 0.0f, 0.0f, 0.0f, voxel_indices.data(), capacity);
+        require(voxel_found >= 1, "Octree voxel search returned no points");
+        require(octreeIndexNearestKSearch(octree, 0.0f, 0.0f, 0.0f, 1, indices, distances) == 1,
+            "Octree nearest search failed");
+        octreeIndexDestroy(octree);
+
+        require(kdTreeIndexNearestKSearch(nullptr, 0.0f, 0.0f, 0.0f, 1, indices, distances) == -1,
+            "Expected a null index to be rejected");
+    }
+
     struct TestCase
     {
         std::string_view name;
@@ -343,6 +418,9 @@ namespace
         { "icp", icp },
         { "gicp", gicp },
         { "ndt", ndt },
+        { "transform", transform },
+        { "concatenate", concatenate },
+        { "search_index", searchIndex },
         { "invalid_input", invalidInput },
     };
 }

@@ -9,8 +9,10 @@ set(SOURCES
     cloud_features.cpp
     cloud_filters.cpp
     cloud_registration.cpp
+    cloud_search_index.cpp
     cloud_segmentation.cpp
     cloud_surface.cpp
+    cloud_transform.cpp
     consensus_models.cpp
     filter.cpp
     io.cpp

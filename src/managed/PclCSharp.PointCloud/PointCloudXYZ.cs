@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -73,6 +73,17 @@ namespace PointCloudSharp
         [DllImport(PointCloudNative.Library, EntryPoint = "clear", CharSet = CharSet.Auto)]
         public static extern void clear(IntPtr PointCloudPointer);
 
+        [DllImport(PointCloudNative.Library, EntryPoint = "setPointCloudW", CharSet = CharSet.Auto)]
+        public static extern void setPointCloudW(IntPtr PointCloudPointer, int width);
+        [DllImport(PointCloudNative.Library, EntryPoint = "setPointCloudH", CharSet = CharSet.Auto)]
+        public static extern void setPointCloudH(IntPtr PointCloudPointer, int height);
+        [DllImport(PointCloudNative.Library, EntryPoint = "getPointCloudIsDense", CharSet = CharSet.Auto)]
+        public static extern int getPointCloudIsDense(IntPtr PointCloudPointer);
+        [DllImport(PointCloudNative.Library, EntryPoint = "setPointCloudIsDense", CharSet = CharSet.Auto)]
+        public static extern void setPointCloudIsDense(IntPtr PointCloudPointer, int isDense);
+        [DllImport(PointCloudNative.Library, EntryPoint = "resizeOrganized", CharSet = CharSet.Auto)]
+        public static extern void resizeOrganized(IntPtr PointCloudPointer, int width, int height);
+
 
         //字段
         private IntPtr _PointCloudPointer;
@@ -97,6 +108,12 @@ namespace PointCloudSharp
                 _Width = getPointCloudW(_PointCloudPointer);
                 return _Width;
             }
+            set
+            {
+                if (value < 0)
+                    throw new ArgumentOutOfRangeException(nameof(value));
+                setPointCloudW(_PointCloudPointer, value);
+            }
 
         }
         // 声明 Height 属性
@@ -107,7 +124,20 @@ namespace PointCloudSharp
                 _Height = getPointCloudH(_PointCloudPointer);
                 return _Height;
             }
+            set
+            {
+                if (value < 0)
+                    throw new ArgumentOutOfRangeException(nameof(value));
+                setPointCloudH(_PointCloudPointer, value);
+            }
 
+        }
+
+        /// <summary>Gets or sets the PCL <c>is_dense</c> flag (no invalid points).</summary>
+        public bool IsDense
+        {
+            get { return getPointCloudIsDense(_PointCloudPointer) != 0; }
+            set { setPointCloudIsDense(_PointCloudPointer, value ? 1 : 0); }
         }
         // 声明 size 属性
         public int Size
@@ -246,6 +276,34 @@ namespace PointCloudSharp
         public void Clear()
         {
             clear(_PointCloudPointer);
+        }
+
+        /// <summary>Sets the Width/Height metadata without changing the point count.</summary>
+        public void SetSize(int width, int height)
+        {
+            if (width < 0) throw new ArgumentOutOfRangeException(nameof(width));
+            if (height < 0) throw new ArgumentOutOfRangeException(nameof(height));
+            setPointCloudW(_PointCloudPointer, width);
+            setPointCloudH(_PointCloudPointer, height);
+        }
+
+        /// <summary>
+        /// Builds an organized cloud of <paramref name="width"/> x <paramref name="height"/> points.
+        /// The point buffer is resized (new points are zero-initialized); existing points are kept in order.
+        /// </summary>
+        public void ResizeOrganized(int width, int height)
+        {
+            if (width < 0) throw new ArgumentOutOfRangeException(nameof(width));
+            if (height < 0) throw new ArgumentOutOfRangeException(nameof(height));
+            resizeOrganized(_PointCloudPointer, width, height);
+        }
+
+        /// <summary>Returns the point index of an organized cloud for the given row and column.</summary>
+        public int GetIndex(int row, int column)
+        {
+            if (row < 0 || row >= Height) throw new ArgumentOutOfRangeException(nameof(row));
+            if (column < 0 || column >= Width) throw new ArgumentOutOfRangeException(nameof(column));
+            return row * Width + column;
         }
 
         ///@brief 获得点云中的极值

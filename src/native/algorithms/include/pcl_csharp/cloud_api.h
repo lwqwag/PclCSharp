@@ -57,3 +57,26 @@ PCL_CSHARP_EXPORT int __stdcall cloudHullFaceSize(const pcl_csharp::HullFaces* f
 PCL_CSHARP_EXPORT int __stdcall cloudCopyHullFace(const pcl_csharp::HullFaces* faces, int index, int* output, int count);
 PCL_CSHARP_EXPORT int __stdcall cloudMovingLeastSquares(
     const pcl_csharp::Cloud* input, pcl_csharp::Cloud* output, double radius, int polynomial_order);
+
+PCL_CSHARP_EXPORT int __stdcall cloudTransform(
+    const pcl_csharp::Cloud* input, pcl_csharp::Cloud* output, const float* transform);
+PCL_CSHARP_EXPORT int __stdcall cloudConcatenate(
+    const pcl_csharp::Cloud* first, const pcl_csharp::Cloud* second, pcl_csharp::Cloud* output);
+
+/* Reusable KdTree index. Create once, query many times, destroy when done. */
+PCL_CSHARP_EXPORT void* __stdcall kdTreeIndexCreate(const pcl_csharp::Cloud* input);
+PCL_CSHARP_EXPORT void __stdcall kdTreeIndexDestroy(void* index);
+PCL_CSHARP_EXPORT int __stdcall kdTreeIndexNearestKSearch(
+    void* index, float x, float y, float z, int k, int* out_indices, float* out_sqdist);
+PCL_CSHARP_EXPORT int __stdcall kdTreeIndexRadiusSearch(
+    void* index, float x, float y, float z, float radius, int max_nn, int* out_indices, float* out_sqdist);
+
+/* Reusable octree index with KNN, radius and voxel queries. */
+PCL_CSHARP_EXPORT void* __stdcall octreeIndexCreate(const pcl_csharp::Cloud* input, float resolution);
+PCL_CSHARP_EXPORT void __stdcall octreeIndexDestroy(void* index);
+PCL_CSHARP_EXPORT int __stdcall octreeIndexNearestKSearch(
+    void* index, float x, float y, float z, int k, int* out_indices, float* out_sqdist);
+PCL_CSHARP_EXPORT int __stdcall octreeIndexRadiusSearch(
+    void* index, float x, float y, float z, float radius, int max_nn, int* out_indices, float* out_sqdist);
+PCL_CSHARP_EXPORT int __stdcall octreeIndexVoxelSearch(
+    void* index, float x, float y, float z, int* out_indices, int capacity);
