@@ -65,6 +65,15 @@ PCL_CSHARP_EXPORT int __stdcall rangeImageHeight(void* range_image);
 PCL_CSHARP_EXPORT float __stdcall rangeImageAngularResolution(void* range_image);
 PCL_CSHARP_EXPORT int __stdcall rangeImageCopyRanges(
     void* range_image, float* output, int capacity);
+PCL_CSHARP_EXPORT int __stdcall rangeImageBorderDescriptions(
+    void* range_image, int* xy, int capacity);
+PCL_CSHARP_EXPORT int __stdcall narfKeypointIndices(
+    void* range_image, double support_size, double min_interest, int max_points,
+    int* indices, int capacity);
+PCL_CSHARP_EXPORT int __stdcall narfDescriptors(
+    void* range_image, const int* indices, int count, double support_size,
+    int rotation_invariant, float* output, int capacity);
+
 PCL_CSHARP_EXPORT int __stdcall rangeImageGetPoint(
     void* range_image, int x, int y, double* output);
 

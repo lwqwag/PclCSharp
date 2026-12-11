@@ -122,6 +122,15 @@ namespace PclCSharp
                 (float)values[0], (float)values[1], (float)values[2], (float)values[3]);
         }
 
+        internal NativeSafeHandle Handle
+        {
+            get
+            {
+                ThrowIfDisposed();
+                return _handle;
+            }
+        }
+
         public void Dispose()
         {
             _handle.Dispose();
@@ -131,6 +140,125 @@ namespace PclCSharp
         {
             if (_handle.IsClosed)
                 throw new ObjectDisposedException(nameof(RangeImage));
+        }
+    }
+
+    /// <summary>A range-image border pixel.</summary>
+    public readonly struct BorderDescription
+    {
+        public BorderDescription(int x, int y)
+        {
+            X = x;
+            Y = y;
+        }
+
+        public int X { get; }
+        public int Y { get; }
+    }
+
+    /// <summary>PCL RangeImageBorderExtractor.</summary>
+    public static class RangeImageBorderExtractor
+    {
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+        private static extern int rangeImageBorderDescriptions(
+            NativeSafeHandle rangeImage, [Out] int[] xy, int capacity);
+
+        public static BorderDescription[] Compute(RangeImage range)
+        {
+            if (range == null) throw new ArgumentNullException(nameof(range));
+            var pixels = checked(range.Width * range.Height);
+            if (pixels == 0)
+                return Array.Empty<BorderDescription>();
+
+            var xy = new int[checked(pixels * 2)];
+            var count = rangeImageBorderDescriptions(range.Handle, xy, xy.Length);
+            if (count < 0)
+                throw new InvalidOperationException("Border extraction failed.");
+
+            var borders = new BorderDescription[count];
+            for (var i = 0; i < count; ++i)
+                borders[i] = new BorderDescription(xy[i * 2], xy[i * 2 + 1]);
+            return borders;
+        }
+    }
+
+    /// <summary>PCL NarfKeypoint.</summary>
+    public static class NarfKeypoint
+    {
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+        private static extern int narfKeypointIndices(
+            NativeSafeHandle rangeImage, double supportSize, double minInterest, int maxPoints,
+            [Out] int[] indices, int capacity);
+
+        public static int[] Compute(
+            RangeImage range, double supportSize, double minInterest = 0.45, int maxPoints = 0)
+        {
+            if (range == null) throw new ArgumentNullException(nameof(range));
+            if (!(supportSize > 0) || double.IsInfinity(supportSize))
+                throw new ArgumentOutOfRangeException(nameof(supportSize));
+            if (!(minInterest >= 0) || double.IsInfinity(minInterest))
+                throw new ArgumentOutOfRangeException(nameof(minInterest));
+            if (maxPoints < 0)
+                throw new ArgumentOutOfRangeException(nameof(maxPoints));
+
+            var pixels = checked(range.Width * range.Height);
+            if (pixels == 0)
+                return Array.Empty<int>();
+
+            var indices = new int[pixels];
+            var count = narfKeypointIndices(
+                range.Handle, supportSize, minInterest, maxPoints, indices, indices.Length);
+            if (count < 0)
+                throw new InvalidOperationException("NARF keypoint extraction failed.");
+            if (count != indices.Length)
+                Array.Resize(ref indices, count);
+            return indices;
+        }
+    }
+
+    /// <summary>PCL NarfDescriptor producing Narf36 features.</summary>
+    public static class NarfDescriptor
+    {
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+        private static extern int narfDescriptors(
+            NativeSafeHandle rangeImage, [In] int[] indices, int count, double supportSize,
+            int rotationInvariant, [Out] float[] output, int capacity);
+
+        public static Narf36[] Compute(
+            RangeImage range, int[] indices, double supportSize, bool rotationInvariant = true)
+        {
+            if (range == null) throw new ArgumentNullException(nameof(range));
+            if (indices == null) throw new ArgumentNullException(nameof(indices));
+            if (!(supportSize > 0) || double.IsInfinity(supportSize))
+                throw new ArgumentOutOfRangeException(nameof(supportSize));
+            if (indices.Length == 0)
+                return Array.Empty<Narf36>();
+
+            var pixelCount = checked(range.Width * range.Height);
+            foreach (var index in indices)
+            {
+                if (index < 0 || index >= pixelCount)
+                    throw new ArgumentOutOfRangeException(nameof(indices));
+            }
+
+            var values = new float[checked(indices.Length * 42)];
+            var count = narfDescriptors(
+                range.Handle, indices, indices.Length, supportSize, rotationInvariant ? 1 : 0,
+                values, values.Length);
+            if (count < 0)
+                throw new InvalidOperationException("NARF descriptor computation failed.");
+
+            var descriptors = new Narf36[count];
+            for (var i = 0; i < count; ++i)
+            {
+                var offset = i * 42;
+                var bins = new float[36];
+                Array.Copy(values, offset + 6, bins, 0, 36);
+                descriptors[i] = new Narf36(
+                    values[offset], values[offset + 1], values[offset + 2],
+                    values[offset + 3], values[offset + 4], values[offset + 5], bins);
+            }
+            return descriptors;
         }
     }
 

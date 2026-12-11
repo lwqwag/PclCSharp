@@ -1,5 +1,8 @@
 #include "cloud_algorithms.h"
 
+#include <pcl/features/narf_descriptor.h>
+#include <pcl/features/range_image_border_extractor.h>
+#include <pcl/keypoints/narf_keypoint.h>
 #include <pcl/range_image/range_image.h>
 
 #include <Eigen/Geometry>
@@ -95,4 +98,116 @@ PCL_CSHARP_EXPORT int __stdcall rangeImageGetPoint(
     output[2] = point.z;
     output[3] = point.range;
     return 0;
+}
+
+PCL_CSHARP_EXPORT int __stdcall rangeImageBorderDescriptions(
+    void* rangeImage, int* xy, int capacity)
+{
+    auto* handle = static_cast<RangeImageHandle*>(rangeImage);
+    if (!handle || capacity < 0 || (capacity > 0 && !xy))
+        return invalid_argument;
+
+    try
+    {
+        pcl::RangeImageBorderExtractor extractor(&handle->image);
+        pcl::PointCloud<pcl::BorderDescription> borders;
+        extractor.compute(borders);
+        if (borders.size() * 2 > static_cast<std::size_t>(capacity))
+            return -static_cast<int>(borders.size() * 2);
+
+        for (std::size_t i = 0; i < borders.size(); ++i)
+        {
+            xy[i * 2] = borders[i].x;
+            xy[i * 2 + 1] = borders[i].y;
+        }
+        return static_cast<int>(borders.size());
+    }
+    catch (...)
+    {
+        return algorithm_failed;
+    }
+}
+
+PCL_CSHARP_EXPORT int __stdcall narfKeypointIndices(
+    void* rangeImage, double supportSize, double minInterest, int maxPoints, int* indices, int capacity)
+{
+    auto* handle = static_cast<RangeImageHandle*>(rangeImage);
+    if (!handle || !(supportSize > 0.0) || !std::isfinite(supportSize) ||
+        !(minInterest >= 0.0) || !std::isfinite(minInterest) || maxPoints < 0 ||
+        capacity < 0 || (capacity > 0 && !indices))
+        return invalid_argument;
+
+    try
+    {
+        pcl::RangeImageBorderExtractor borderExtractor(&handle->image);
+        pcl::NarfKeypoint keypoint(&borderExtractor, static_cast<float>(supportSize));
+        keypoint.setRangeImage(&handle->image);
+        keypoint.getParameters().min_interest_value = static_cast<float>(minInterest);
+        if (maxPoints > 0)
+            keypoint.getParameters().max_no_of_interest_points = maxPoints;
+
+        pcl::PointCloud<int> keypoints;
+        keypoint.compute(keypoints);
+
+        const auto& interestImage = keypoint.getIsInterestPointImage();
+        int count = 0;
+        for (bool isInterest : interestImage)
+        {
+            if (isInterest)
+                ++count;
+        }
+        if (count > capacity)
+            return -count;
+
+        int index = 0;
+        for (std::size_t i = 0; i < interestImage.size(); ++i)
+        {
+            if (interestImage[i])
+                indices[index++] = static_cast<int>(i);
+        }
+        return count;
+    }
+    catch (...)
+    {
+        return algorithm_failed;
+    }
+}
+
+PCL_CSHARP_EXPORT int __stdcall narfDescriptors(
+    void* rangeImage, const int* indices, int count, double supportSize,
+    int rotationInvariant, float* output, int capacity)
+{
+    auto* handle = static_cast<RangeImageHandle*>(rangeImage);
+    if (!handle || !indices || count < 0 || !(supportSize > 0.0) ||
+        !std::isfinite(supportSize) || capacity < 0 || (capacity > 0 && !output))
+        return invalid_argument;
+
+    try
+    {
+        pcl::Indices selected(indices, indices + count);
+        pcl::NarfDescriptor descriptor(&handle->image, &selected);
+        descriptor.getParameters().support_size = static_cast<float>(supportSize);
+        descriptor.getParameters().rotation_invariant = rotationInvariant != 0;
+
+        pcl::PointCloud<pcl::Narf36> descriptors;
+        descriptor.compute(descriptors);
+        if (descriptors.size() * 42 > static_cast<std::size_t>(capacity))
+            return -static_cast<int>(descriptors.size() * 42);
+
+        for (const auto& item : descriptors)
+        {
+            *output++ = item.x;
+            *output++ = item.y;
+            *output++ = item.z;
+            *output++ = item.roll;
+            *output++ = item.pitch;
+            *output++ = item.yaw;
+            output = std::copy_n(item.descriptor, 36, output);
+        }
+        return static_cast<int>(descriptors.size());
+    }
+    catch (...)
+    {
+        return algorithm_failed;
+    }
 }

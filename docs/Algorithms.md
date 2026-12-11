@@ -19,7 +19,7 @@
 | 离群点 | `Filter.StatisticalOutlierRemoval`、`RadiusOutlierRemoval` | 支持 `negative`，把被剔除的点写入输出。 |
 | 有序点云 | `PointCloudXYZ.Width` / `Height`（可写）、`SetSize`、`ResizeOrganized`、`IsDense`、`GetIndex` | 构造并访问 `Width × Height` 的有序点云。 |
 | 带字段点云 | `PointCloudXYZI`、`PointCloudXYZRGB`、`PointCloudXYZRGBA`、`PointCloudNormal`、`PointCloudPointNormal`、`PointCloudWithRange` | 保留 intensity / RGB / RGBA / 法线 / 位置+法线 / range 的容器；`PointCloudWithRange` 支持 PCD/PLY 读写，`Narf36` 为 36 bin 特征值类型。 |
-| 深度图 | `RangeImage.FromPointCloud`、`GetRanges`、`GetPoint` | 由 XYZ 点云生成 PCL RangeImage，读取宽高、范围和像素。 |
+| 深度图 | `RangeImage.FromPointCloud`、`GetRanges`、`GetPoint`、`RangeImageBorderExtractor`、`NarfKeypoint`、`NarfDescriptor` | RangeImage 创建/读取，边界提取，NARF 关键点和 36 bin 描述子。 |
 | PCD 字段 | `PcdFields.Load`、`Fields`、`GetFloatField` / `GetIntField`、`SetFloatField` / `SetField` / `RemoveField`、`Save` | 读取、添加、修改、删除并写回 PCD 字段，不要求固定点类型。 |
 | 网格 | `PolygonMesh.Load` / `Save`、`GetVertices` / `GetPolygons`、`SetVertices` / `AddPolygon` | OBJ / PLY / STL 网格读写，支持迭代多边形并重新组装网格。 |
 
@@ -207,7 +207,15 @@ var narf = new Narf36(1, 2, 3, roll: 0, pitch: 0, yaw: 0, new float[36]);
 
 `PointCloudWithRange` 是 `pcl::PointWithRange` 容器（x/y/z/range），`Narf36` 是位置 + 姿态 + 36 bin 的值类型。
 
-**限制**：当前 PCL 构建没有 `pcl_visualization`，因此没有 `RangeImageVisualizer`；`RangeImage` 不提供保存/加载；`PointCloudWithRange` 已支持 PCD/PLY 读写（round-trip 保留 `range` 字段）。`RangeImageBorderExtractor`、`NarfKeypoint`、`NarfDescriptor` 将在下一批补充。
+```csharp
+BorderDescription[] borders = RangeImageBorderExtractor.Compute(range);
+int[] keypoints = NarfKeypoint.Compute(range, supportSize: 0.5, minInterest: 0.1);
+Narf36[] descriptors = NarfDescriptor.Compute(range, keypoints, supportSize: 0.5);
+```
+
+`NarfKeypoint` 返回 RangeImage 的像素索引；`NarfDescriptor` 接受这些索引并返回 `Narf36[]`。对平面或退化输入，关键点可能为 0，这是正常结果。
+
+**限制**：当前 PCL 构建没有 `pcl_visualization`，因此没有 `RangeImageVisualizer`；`RangeImage` 不提供保存/加载；`PointCloudWithRange` 已支持 PCD/PLY 读写（round-trip 保留 `range` 字段）。
 
 ## 拟合系数与索引
 

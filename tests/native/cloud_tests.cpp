@@ -927,6 +927,43 @@ namespace
         fs::remove(ply, error);
     }
 
+
+    void narf()
+    {
+        Cloud cloud;
+        for (int x = -5; x <= 5; ++x)
+            for (int y = -5; y <= 5; ++y)
+                cloud.emplace_back(x * 0.1f, y * 0.1f, 2.0f);
+
+        void* image = rangeImageCreate(&cloud, 0.5 * 3.14159265358979323846 / 180.0,
+            3.14159265358979323846 / 3.0, 3.14159265358979323846 / 6.0);
+        require(image != nullptr, "Range image creation failed");
+
+        const int width = rangeImageWidth(image);
+        const int height = rangeImageHeight(image);
+        std::vector<int> borders(static_cast<std::size_t>(width) * height * 2);
+        const int borderCount = rangeImageBorderDescriptions(
+            image, borders.data(), static_cast<int>(borders.size()));
+        require(borderCount >= 0, "NARF border extraction failed");
+
+        std::vector<int> keypoints(static_cast<std::size_t>(width) * height);
+        const int keypointCount = narfKeypointIndices(
+            image, 0.5, 0.1, 0, keypoints.data(), static_cast<int>(keypoints.size()));
+        require(keypointCount >= 0, "NARF keypoint extraction failed");
+
+        if (keypointCount > 0)
+        {
+            std::vector<float> descriptors(static_cast<std::size_t>(keypointCount) * 42);
+            const int descriptorCount = narfDescriptors(
+                image, keypoints.data(), keypointCount, 0.5, 1,
+                descriptors.data(), static_cast<int>(descriptors.size()));
+            require(descriptorCount >= 0, "NARF descriptor computation failed");
+            require(descriptorCount <= keypointCount, "NARF descriptor count is invalid");
+        }
+
+        rangeImageDestroy(image);
+    }
+
     struct TestCase
     {
         std::string_view name;
@@ -956,6 +993,7 @@ namespace
         { "grouping", grouping },
         { "range_image", rangeImage },
         { "point_with_range", pointWithRange },
+        { "narf", narf },
         { "typed_filters", typedFilters },
         { "typed_point_clouds", typedPointClouds },
         { "invalid_input", invalidInput },

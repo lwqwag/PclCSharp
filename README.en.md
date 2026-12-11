@@ -16,7 +16,7 @@ PclCSharp provides .NET bindings for [PCL (Point Cloud Library)](https://pointcl
 | Area | Capabilities |
 | --- | --- |
 | Point types | `PointCloudXYZ`, `PointCloudXYZI`, `PointCloudXYZRGB`, `PointCloudXYZRGBA`, `PointCloudNormal`, `PointCloudPointNormal`, `PointCloudWithRange` (PCD/PLY range IO), `PointIndices`; `Narf36` value type |
-| Range images | `RangeImage.FromPointCloud`, `Width`/`Height`, `GetRanges`, `GetPoint` |
+| Range images | `RangeImage.FromPointCloud`, `Width`/`Height`, `GetRanges`, `GetPoint`; `RangeImageBorderExtractor`, `NarfKeypoint`, `NarfDescriptor` |
 | File IO | Read PCD/PLY/TXT point clouds, write PCD/PLY; read/write OBJ/PLY/STL meshes; `PcdFields` reads, adds, updates and removes arbitrary PCD fields and writes them back (intensity, rgb, normals, custom fields) |
 | Filters | non-finite removal, CropBox, random sampling, index extraction, plane projection; uniform/voxel/approximate voxel downsampling; pass-through, statistical/radius outlier removal (with `negative`), sigma filter; field-preserving voxel/statistical/radius/pass-through/CropBox overloads for XYZI/RGB/RGBA/PointNormal; bilateral filtering for XYZI; conditional filtering via PointCondition + Filter.ConditionalRemoval |
 | Features and keypoints | normals (all points, index subsets, integral-image ordered clouds), FPFH (33), PFH (125), SHOT (352), BOARD reference frames; ISS and UniformSampling keypoints |
@@ -105,7 +105,7 @@ Managed-only build:
 dotnet build PclCSharp.sln -c Release -p:Platform=x64
 ```
 
-Native tests (25 cases covering filters, features, SHOT/BOARD, keypoint sampling, correspondence grouping, range images, range point-cloud IO, segmentation, fitting, surface, registration, transforms, concatenation, search indexes, PCD field writes, conditional filtering and field-preserving filters):
+Native tests (26 cases covering filters, features, SHOT/BOARD, keypoint sampling, correspondence grouping, range images/NARF, range point-cloud IO, segmentation, fitting, surface, registration, transforms, concatenation, search indexes, PCD field writes, conditional filtering and field-preserving filters):
 
 ```powershell
 ctest --test-dir build -C Release --output-on-failure -L native
