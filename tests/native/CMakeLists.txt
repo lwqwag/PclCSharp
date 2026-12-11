@@ -6,7 +6,7 @@ set_target_properties(pcl_native_tests PROPERTIES
 )
 
 foreach(test_case IN ITEMS
-    filters extract_indices plane_projection features iss consensus ground smoothing hulls icp gicp ndt transform concatenate search_index pcd_fields_write conditional_removal feature_variants uniform_sampling grouping range_image point_with_range narf typed_filters typed_point_clouds invalid_input
+    filters extract_indices plane_projection features iss consensus ground smoothing hulls icp gicp ndt transform concatenate search_index pcd_fields_write conditional_removal feature_variants uniform_sampling grouping range_image point_with_range narf ism typed_filters typed_point_clouds invalid_input
 )
     add_test(NAME native.${test_case} COMMAND pcl_native_tests ${test_case})
     set_tests_properties(native.${test_case} PROPERTIES

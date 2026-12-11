@@ -964,6 +964,67 @@ namespace
         rangeImageDestroy(image);
     }
 
+
+    void ism()
+    {
+        Cloud training;
+        Cloud testing;
+        char trainingPath[] = "../samples/data/pcd/ism_train_cat.pcd";
+        char testingPath[] = "../samples/data/pcd/ism_test_cat.pcd";
+        require(loadPcdFile(trainingPath, &training) == 1, "Failed to load ISM training data");
+        require(loadPcdFile(testingPath, &testing) == 1, "Failed to load ISM test data");
+
+        std::vector<float> trainingNormalValues(training.size() * 4);
+        std::vector<float> testingNormalValues(testing.size() * 4);
+        require(cloudEstimateNormals(
+            &training, 25.0, trainingNormalValues.data(), static_cast<int>(training.size())) == 0,
+            "Failed to estimate ISM training normals");
+        require(cloudEstimateNormals(
+            &testing, 25.0, testingNormalValues.data(), static_cast<int>(testing.size())) == 0,
+            "Failed to estimate ISM test normals");
+
+        pcl::PointCloud<pcl::Normal> trainingNormals;
+        pcl::PointCloud<pcl::Normal> testingNormals;
+        for (std::size_t i = 0; i < training.size(); ++i)
+        {
+            pcl::Normal normal;
+            normal.normal_x = trainingNormalValues[i * 4];
+            normal.normal_y = trainingNormalValues[i * 4 + 1];
+            normal.normal_z = trainingNormalValues[i * 4 + 2];
+            normal.curvature = trainingNormalValues[i * 4 + 3];
+            trainingNormals.push_back(normal);
+        }
+        for (std::size_t i = 0; i < testing.size(); ++i)
+        {
+            pcl::Normal normal;
+            normal.normal_x = testingNormalValues[i * 4];
+            normal.normal_y = testingNormalValues[i * 4 + 1];
+            normal.normal_z = testingNormalValues[i * 4 + 2];
+            normal.curvature = testingNormalValues[i * 4 + 3];
+            testingNormals.push_back(normal);
+        }
+
+        void* trainer = ismTrainerCreate();
+        require(trainer != nullptr, "Failed to create ISM trainer");
+        require(ismTrainerAdd(trainer, &training, &trainingNormals, 0) == 0, "Failed to add ISM training data");
+        require(ismTrainerSetParameters(trainer, 2.0, 30.0, 0) == 0, "Failed to set ISM parameters");
+        void* model = ismTrainerTrain(trainer);
+        ismTrainerDestroy(trainer);
+        require(model != nullptr, "ISM training failed");
+
+        void* votes = ismClassify(model, &testing, &testingNormals, 0, 30.0);
+        require(votes != nullptr, "ISM classification failed");
+        const int voteCount = ismVoteCount(votes);
+        require(voteCount > 0, "ISM produced no votes");
+
+        std::vector<float> peaks(static_cast<std::size_t>(voteCount) * 5);
+        const int peakCount = ismVoteFindPeaks(votes, 0, 300.0, 50.0, peaks.data(), static_cast<int>(peaks.size()));
+        require(peakCount > 0, "ISM produced no peaks");
+
+        ismVoteDestroy(votes);
+        ismModelDestroy(model);
+    }
+
     struct TestCase
     {
         std::string_view name;
@@ -994,6 +1055,7 @@ namespace
         { "range_image", rangeImage },
         { "point_with_range", pointWithRange },
         { "narf", narf },
+        { "ism", ism },
         { "typed_filters", typedFilters },
         { "typed_point_clouds", typedPointClouds },
         { "invalid_input", invalidInput },

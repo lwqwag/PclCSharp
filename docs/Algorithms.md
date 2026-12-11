@@ -175,11 +175,11 @@ using (var model = ImplicitShapeModel.Train(
 }
 ```
 
-`Histogram153` 是 153 bin 的托管容器；ISM 内部使用 `pcl::SpinImageEstimation<PointXYZ, Normal, Histogram<153>>` 作为特征估计器。训练数据、法线和类别必须一一对应；类别编号必须从 0 开始连续。
+`Histogram153` 是 153 bin 的托管容器；ISM 内部使用 `pcl::FPFHEstimation<PointXYZ, Normal, Histogram<153>>` 作为特征估计器。训练数据、法线和类别必须一一对应；类别编号必须从 0 开始连续。
 
 `IsmModel` 支持 `Save` / `Load` 及 `NumberOfClasses` / `NumberOfVisualWords` / `NumberOfClusters` / `DescriptorDimension`。`IsmVoteList` 提供 `VoteCount`、`FindStrongestPeaks` 和 `GetDensityAtPoint`。
 
-ISM 训练对采样尺寸、特征半径和聚类数敏感；训练失败时 `Train` 抛 `InvalidOperationException`，应检查训练样本数量/分布和参数。该接口目前只支持 `PointCloudXYZ` + `PointCloudNormal`。
+ISM 训练对采样尺寸、特征半径和聚类数敏感。官方 ISM 示例数据的参数为：法线半径 25、采样尺寸 2.0、特征半径 30.0、聚类数使用默认值（0 表示不覆盖 PCL 默认值）；原生 CTest `ism` 用 `samples/data/pcd/ism_train_cat.pcd` / `ism_test_cat.pcd` 覆盖训练、分类和峰值查询。训练失败时 `Train` 抛 `InvalidOperationException`。该接口目前只支持 `PointCloudXYZ` + `PointCloudNormal`。
 
 ## 深度图与 RangeImage
 

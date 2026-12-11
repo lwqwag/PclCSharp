@@ -60,6 +60,10 @@ target_compile_definitions(PclDll PRIVATE
 )
 
 target_include_directories(PclDll PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include" PRIVATE ${PCL_INCLUDE_DIRS})
+if (PCLCSHARP_ENABLE_VISUALIZATION)
+    target_compile_definitions(PclDll PRIVATE PCLCSHARP_HAS_VISUALIZATION)
+endif()
+
 target_link_libraries(PclDll PRIVATE ${PCL_LIBRARIES} VTK::CommonCore VTK::CommonDataModel VTK::IOGeometry)
 target_link_directories(PclDll PRIVATE ${PCL_LIBRARY_DIRS})
 

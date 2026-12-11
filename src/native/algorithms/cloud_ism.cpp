@@ -1,6 +1,7 @@
 #include "cloud_algorithms.h"
 
-#include <pcl/features/spin_image.h>
+#include <pcl/features/fpfh.h>
+#include <pcl/features/impl/fpfh.hpp>
 #include <pcl/recognition/implicit_shape_model.h>
 
 #include <vector>
@@ -10,7 +11,7 @@ using namespace pcl_csharp;
 namespace
 {
     using NormalCloud = pcl::PointCloud<pcl::Normal>;
-    using SpinImage = pcl::SpinImageEstimation<pcl::PointXYZ, pcl::Normal, pcl::Histogram<153>>;
+    using IsmFeature = pcl::FPFHEstimation<pcl::PointXYZ, pcl::Normal, pcl::Histogram<153>>;
 
     struct IsmModelHandle
     {
@@ -32,11 +33,11 @@ namespace
         int clusters = 0;
     };
 
-    SpinImage::Ptr makeSpinImage(double radius)
+    IsmFeature::Ptr makeFeatureEstimator(double radius)
     {
-        SpinImage::Ptr spin(new SpinImage);
-        spin->setRadiusSearch(static_cast<float>(radius));
-        return spin;
+        IsmFeature::Ptr feature(new IsmFeature);
+        feature->setRadiusSearch(static_cast<float>(radius));
+        return feature;
     }
 }
 
@@ -105,11 +106,11 @@ PCL_CSHARP_EXPORT void* __stdcall ismTrainerTrain(void* trainer)
         estimator.setTrainingNormals(handle->normals);
         estimator.setTrainingClasses(handle->classes);
         estimator.setSamplingSize(static_cast<float>(handle->samplingSize));
-        estimator.setFeatureEstimator(makeSpinImage(handle->featureRadius));
+        estimator.setFeatureEstimator(makeFeatureEstimator(handle->featureRadius));
         if (handle->clusters > 0)
             estimator.setNumberOfClusters(static_cast<unsigned int>(handle->clusters));
 
-        pcl::features::ISMModel::Ptr model;
+        pcl::features::ISMModel::Ptr model(new pcl::features::ISMModel);
         if (!estimator.trainISM(model))
             return nullptr;
 
@@ -203,7 +204,7 @@ PCL_CSHARP_EXPORT void* __stdcall ismClassify(
     try
     {
         pcl::ism::ImplicitShapeModelEstimation<153, pcl::PointXYZ, pcl::Normal> estimator;
-        estimator.setFeatureEstimator(makeSpinImage(featureRadius));
+        estimator.setFeatureEstimator(makeFeatureEstimator(featureRadius));
 
         Cloud::Ptr cloudCopy(new Cloud(*cloud));
         NormalCloud::Ptr normalCopy(new NormalCloud(*normals));

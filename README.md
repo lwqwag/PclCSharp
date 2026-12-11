@@ -105,7 +105,7 @@ Transforms.Apply(filtered, moved, new float[]
 dotnet build PclCSharp.sln -c Release -p:Platform=x64
 ```
 
-原生单元测试（26 个用例，覆盖滤波、特征、SHOT/BOARD、关键点采样、对应关系分组、深度图/NARF、range 点云 IO、分割、拟合、曲面、配准、变换、拼接、搜索索引、PCD 字段写回、条件滤波和带字段滤波）：
+原生单元测试（27 个用例，覆盖滤波、特征、SHOT/BOARD、关键点采样、对应关系分组、深度图/NARF、ISM、range 点云 IO、分割、拟合、曲面、配准、变换、拼接、搜索索引、PCD 字段写回、条件滤波和带字段滤波）：
 
 ```powershell
 ctest --test-dir build -C Release --output-on-failure -L native

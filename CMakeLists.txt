@@ -38,8 +38,14 @@ if(NOT DEFINED PCL_DIR AND DEFINED PCL_ROOT)
   endforeach()
 endif()
 
-find_package(PCL REQUIRED COMPONENTS common io filters kdtree search
-             segmentation sample_consensus surface features keypoints registration visualization)
+option(PCLCSHARP_ENABLE_VISUALIZATION "Build the PCL visualization wrapper" ON)
+set(PCLCSHARP_PCL_COMPONENTS
+    common io filters kdtree search segmentation sample_consensus
+    surface features keypoints registration)
+if (PCLCSHARP_ENABLE_VISUALIZATION)
+    list(APPEND PCLCSHARP_PCL_COMPONENTS visualization)
+endif()
+find_package(PCL REQUIRED COMPONENTS ${PCLCSHARP_PCL_COMPONENTS})
 
 add_subdirectory(src/native/algorithms)
 add_subdirectory(src/native/pointcloud)

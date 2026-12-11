@@ -61,7 +61,9 @@ param(
     [switch] $SkipInstallDeps,
     [switch] $SkipCpp,
     [switch] $SkipDotNet,
-    [switch] $SkipCollect
+    [switch] $SkipCollect,
+    [switch] $NoVisualization,
+    [string[]] $CMakeArgs = @()
 )
 
 Set-StrictMode -Version Latest
@@ -293,6 +295,8 @@ if (-not $SkipCpp) {
         "-DVCPKG_APPLOCAL_DEPS=ON"
     )
     if ($VcpkgOverlayTriplets) { $cmakeArgs += "-DVCPKG_OVERLAY_TRIPLETS=$VcpkgOverlayTriplets" }
+    if ($NoVisualization) { $cmakeArgs += "-DPCLCSHARP_ENABLE_VISUALIZATION=OFF" }
+    $cmakeArgs += $CMakeArgs
     cmake @cmakeArgs
     if ($LASTEXITCODE -ne 0) { Write-Error "CMake configure failed."; exit 1 }
 

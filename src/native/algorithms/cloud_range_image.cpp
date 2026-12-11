@@ -4,7 +4,9 @@
 #include <pcl/features/range_image_border_extractor.h>
 #include <pcl/keypoints/narf_keypoint.h>
 #include <pcl/range_image/range_image.h>
+#ifdef PCLCSHARP_HAS_VISUALIZATION
 #include <pcl/visualization/range_image_visualizer.h>
+#endif
 
 #include <Eigen/Geometry>
 
@@ -213,6 +215,7 @@ PCL_CSHARP_EXPORT int __stdcall narfDescriptors(
     }
 }
 
+#ifdef PCLCSHARP_HAS_VISUALIZATION
 PCL_CSHARP_EXPORT int __stdcall rangeImageVisualizerShow(
     void* rangeImage, double minValue, double maxValue, int grayscale, const char* title)
 {
@@ -233,3 +236,4 @@ PCL_CSHARP_EXPORT int __stdcall rangeImageVisualizerShow(
         return algorithm_failed;
     }
 }
+#endif

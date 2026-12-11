@@ -56,6 +56,12 @@ CI 使用自定义 triplet `x64-windows-release`（定义在 `tools/vcpkg/triple
 
 PCL 的 `visualization` feature 会启用 `pcl_visualization` 和 VTK OpenGL/Rendering 模块，用于 `RangeImageVisualizer`。它显著增加 VTK 构建时间和运行时 DLL 体积；CI 缓存键也已包含 `pcl-visualization`，避免复用不含该 feature 的旧缓存。
 
+本地没有安装 `pcl_visualization` 时，可以显式关闭该层：
+
+```powershell
+.uild.ps1 -NoVisualization
+```
+
 本地也可以使用同一套依赖：
 
 ```powershell
