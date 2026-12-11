@@ -41,5 +41,15 @@ namespace PclCSharp
             }
             return normals;
         }
+        /// <summary>Returns the normal components of a point+normal cloud as a PointNormal array.</summary>
+        public static PointNormal[] ToPointNormals(this PointCloudPointNormal cloud)
+        {
+            if (cloud == null) throw new ArgumentNullException(nameof(cloud));
+            using (var normals = cloud.GetNormals())
+            {
+                return normals.ToPointNormals();
+            }
+        }
+
     }
 }

@@ -316,3 +316,181 @@ PT_HEAD int PT_CALL saveNormal(const char* path, pcl::PointCloud<pcl::Normal>* c
     }
     return pcl::io::savePCDFile(file, *cloud, binary != 0) == 0 ? 0 : -1;
 }
+
+/* ---------------------------- PointNormal ---------------------------- */
+
+PT_HEAD pcl::PointCloud<pcl::PointNormal>* PT_CALL createPointNormal()
+{
+    return new pcl::PointCloud<pcl::PointNormal>();
+}
+
+PT_HEAD void PT_CALL deletePointNormal(pcl::PointCloud<pcl::PointNormal>* cloud)
+{
+    delete cloud;
+}
+
+PT_HEAD int PT_CALL countPointNormal(pcl::PointCloud<pcl::PointNormal>* cloud)
+{
+    return cloud == nullptr ? 0 : static_cast<int>(cloud->size());
+}
+
+PT_HEAD void PT_CALL getPointNormal(pcl::PointCloud<pcl::PointNormal>* cloud, int index, double* out)
+{
+    if (cloud == nullptr || out == nullptr || index < 0 || static_cast<std::size_t>(index) >= cloud->size())
+        return;
+
+    const auto& point = cloud->points[static_cast<std::size_t>(index)];
+    out[0] = point.x;
+    out[1] = point.y;
+    out[2] = point.z;
+    out[3] = point.normal_x;
+    out[4] = point.normal_y;
+    out[5] = point.normal_z;
+    out[6] = point.curvature;
+}
+
+PT_HEAD void PT_CALL setPointNormal(
+    pcl::PointCloud<pcl::PointNormal>* cloud, int index,
+    double x, double y, double z,
+    double normalX, double normalY, double normalZ, double curvature)
+{
+    if (cloud == nullptr || index < 0 || static_cast<std::size_t>(index) >= cloud->size())
+        return;
+
+    auto& point = cloud->points[static_cast<std::size_t>(index)];
+    point.x = static_cast<float>(x);
+    point.y = static_cast<float>(y);
+    point.z = static_cast<float>(z);
+    point.normal_x = static_cast<float>(normalX);
+    point.normal_y = static_cast<float>(normalY);
+    point.normal_z = static_cast<float>(normalZ);
+    point.curvature = static_cast<float>(curvature);
+}
+
+PT_HEAD void PT_CALL pushPointNormal(
+    pcl::PointCloud<pcl::PointNormal>* cloud,
+    double x, double y, double z,
+    double normalX, double normalY, double normalZ, double curvature)
+{
+    if (cloud == nullptr)
+        return;
+
+    pcl::PointNormal point;
+    point.x = static_cast<float>(x);
+    point.y = static_cast<float>(y);
+    point.z = static_cast<float>(z);
+    point.normal_x = static_cast<float>(normalX);
+    point.normal_y = static_cast<float>(normalY);
+    point.normal_z = static_cast<float>(normalZ);
+    point.curvature = static_cast<float>(curvature);
+    cloud->points.push_back(point);
+    refreshSize(cloud);
+}
+
+PT_HEAD void PT_CALL clearPointNormal(pcl::PointCloud<pcl::PointNormal>* cloud)
+{
+    if (cloud == nullptr)
+        return;
+    cloud->clear();
+    cloud->width = 0;
+    cloud->height = 0;
+}
+
+PT_HEAD void PT_CALL resizePointNormal(pcl::PointCloud<pcl::PointNormal>* cloud, int size)
+{
+    if (cloud == nullptr || size < 0)
+        return;
+    cloud->points.resize(static_cast<std::size_t>(size));
+    refreshSize(cloud);
+}
+
+PT_HEAD int PT_CALL convertXyzAndNormalToPointNormal(
+    const pcl::PointCloud<pcl::PointXYZ>* xyz,
+    const pcl::PointCloud<pcl::Normal>* normals,
+    pcl::PointCloud<pcl::PointNormal>* output)
+{
+    if (xyz == nullptr || normals == nullptr || output == nullptr || xyz->size() != normals->size())
+        return -1;
+
+    output->points.resize(xyz->size());
+    for (std::size_t i = 0; i < xyz->size(); ++i)
+    {
+        auto& point = output->points[i];
+        const auto& source = xyz->points[i];
+        const auto& normal = normals->points[i];
+        point.x = source.x;
+        point.y = source.y;
+        point.z = source.z;
+        point.normal_x = normal.normal_x;
+        point.normal_y = normal.normal_y;
+        point.normal_z = normal.normal_z;
+        point.curvature = normal.curvature;
+    }
+    output->width = xyz->width;
+    output->height = xyz->height;
+    return 0;
+}
+
+PT_HEAD int PT_CALL convertPointNormalToXyz(
+    const pcl::PointCloud<pcl::PointNormal>* input, pcl::PointCloud<pcl::PointXYZ>* output)
+{
+    if (input == nullptr || output == nullptr)
+        return -1;
+
+    output->points.resize(input->size());
+    for (std::size_t i = 0; i < input->size(); ++i)
+    {
+        const auto& source = input->points[i];
+        output->points[i] = pcl::PointXYZ(source.x, source.y, source.z);
+    }
+    output->width = input->width;
+    output->height = input->height;
+    return 0;
+}
+
+PT_HEAD int PT_CALL convertPointNormalToNormal(
+    const pcl::PointCloud<pcl::PointNormal>* input, pcl::PointCloud<pcl::Normal>* output)
+{
+    if (input == nullptr || output == nullptr)
+        return -1;
+
+    output->points.resize(input->size());
+    for (std::size_t i = 0; i < input->size(); ++i)
+    {
+        auto& point = output->points[i];
+        const auto& source = input->points[i];
+        point.normal_x = source.normal_x;
+        point.normal_y = source.normal_y;
+        point.normal_z = source.normal_z;
+        point.curvature = source.curvature;
+    }
+    output->width = input->width;
+    output->height = input->height;
+    return 0;
+}
+
+PT_HEAD int PT_CALL loadPointNormal(const char* path, pcl::PointCloud<pcl::PointNormal>* cloud)
+{
+    if (path == nullptr || cloud == nullptr)
+        return -1;
+    const std::string file(path);
+    const int result = endsWith(file, ".ply")
+        ? pcl::io::loadPLYFile<pcl::PointNormal>(file, *cloud)
+        : pcl::io::loadPCDFile<pcl::PointNormal>(file, *cloud);
+    return result == 0 ? 0 : -1;
+}
+
+PT_HEAD int PT_CALL savePointNormal(const char* path, pcl::PointCloud<pcl::PointNormal>* cloud, int binary)
+{
+    if (path == nullptr || cloud == nullptr)
+        return -1;
+    const std::string file(path);
+    if (endsWith(file, ".ply"))
+    {
+        const int result = binary != 0
+            ? pcl::io::savePLYFileBinary(file, *cloud)
+            : pcl::io::savePLYFileASCII(file, *cloud);
+        return result == 0 ? 0 : -1;
+    }
+    return pcl::io::savePCDFile(file, *cloud, binary != 0) == 0 ? 0 : -1;
+}
