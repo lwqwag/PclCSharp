@@ -22,7 +22,7 @@ namespace PointCloudSharp
         public static extern IntPtr CreatePointCloud();
         //从文件中加载点云，返回对应的点云对象指针
         [DllImport(PointCloudNative.Library, EntryPoint = "loadPcFile", ExactSpelling = true)]
-        public static extern IntPtr loadPcFile([MarshalAs(UnmanagedType.LPStr)]string path);
+        public static extern IntPtr loadPcFile([MarshalAs(UnmanagedType.LPStr)] string path);
         //删除点云指针
         [DllImport(PointCloudNative.Library, EntryPoint = "DeletePointCloud", ExactSpelling = true)]
         public static extern void DeletePointCloud(IntPtr PointCloudPointer);
@@ -37,8 +37,8 @@ namespace PointCloudSharp
         public static extern int getPointCloudH(IntPtr PointCloudPointer);
         //返回点云xyz的极值
         [DllImport(PointCloudNative.Library, EntryPoint = "getMinMaxXYZ", ExactSpelling = true)]
-        public static extern void getMinMaxXYZ(IntPtr PointCloudPointer,double[] out_res);
-       
+        public static extern void getMinMaxXYZ(IntPtr PointCloudPointer, double[] out_res);
+
 
         //返回点云对应索引的X
         [DllImport(PointCloudNative.Library, EntryPoint = "getX", ExactSpelling = true)]
@@ -49,10 +49,10 @@ namespace PointCloudSharp
         //返回点云对应索引的Z
         [DllImport(PointCloudNative.Library, EntryPoint = "getZ", ExactSpelling = true)]
         public static extern double getZ(IntPtr PointCloudPointer, int index);
-        
+
         //改变点云对应索引的X
         [DllImport(PointCloudNative.Library, EntryPoint = "setX", ExactSpelling = true)]
-        public static extern void setX(IntPtr PointCloudPointer, int index,double x);
+        public static extern void setX(IntPtr PointCloudPointer, int index, double x);
         //改变点云对应索引的y
         [DllImport(PointCloudNative.Library, EntryPoint = "setY", ExactSpelling = true)]
         public static extern void setY(IntPtr PointCloudPointer, int index, double y);
@@ -155,15 +155,15 @@ namespace PointCloudSharp
         //{
         //    get
         //    {
-                  //TODO
-                  //2022626
+        //TODO
+        //2022626
         //        //备忘录技巧，如果_MinMaxXYZ的值不为0，认为前面已经计算过极值了，就不需要再重复计算
         //        //有一个问题，点云对象改变了，_MinMaxXYZ值也不为0，但是此时需要重新计算，需要解决这个问题
         //        //if (_MinMaxXYZ[0] != 0)
         //        //{
         //        //    return _MinMaxXYZ[0];
         //        //}
-                
+
         //        getMinMaxXYZ(Handle, _MinMaxXYZ);
         //        return _MinMaxXYZ[0];
         //    }
@@ -185,7 +185,7 @@ namespace PointCloudSharp
         public PointCloudXYZ()
         {
             //_MinMaxXYZ = new double[6] { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,};
-            
+
             _handle = new NativeSafeHandle(CreatePointCloud(), DeletePointCloud);
         }
 
@@ -225,9 +225,9 @@ namespace PointCloudSharp
         ///@brief 根据索引改变某点的X值
         ///@param index 点的索引号
         ///@param x 想要改变的值
-        public void SetX(int index,double x)
+        public void SetX(int index, double x)
         {
-            setX(Handle, index,x);
+            setX(Handle, index, x);
         }
 
         ///@brief 根据索引改变某点的Y值

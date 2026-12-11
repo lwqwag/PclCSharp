@@ -41,7 +41,7 @@ namespace PclCSharp
         /// @param leaf_size 下采样叶子尺寸，该值越大，采样后点云越稀疏
         /// @param out_pc 采样后的点云对象指针，使用PointCloudSharp类的PointCloudPointer属性
         /// @note 近似体素下采样比体素下采样速度更快，同样参数的情况下，采样后的点数也更多。它逼近的是体素质心
-       
+
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, EntryPoint = "approximateVoxelDownSample", ExactSpelling = true)]
         public static extern void approximateVoxelDownSample(IntPtr in_pc, double leaf_size, IntPtr out_pc);
 
@@ -76,7 +76,7 @@ namespace PclCSharp
         /// @note 半径滤波思路很简单，首先指定某点的半径范围，然后计算在该半径范围内的近邻点数目
         /// 若该数目小于指定的num_thresh，则剔除该点。该滤波剔除稀疏的点云效果好
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, EntryPoint = "radiusFilter", ExactSpelling = true)]
-        public static extern void radiusFilter(IntPtr in_pc,  double radius, int num_thresh, IntPtr out_pc);
+        public static extern void radiusFilter(IntPtr in_pc, double radius, int num_thresh, IntPtr out_pc);
 
         /// @brief sigam法则剔除异常值
         /// @param in_pc 输入的点云对象指针，使用PointCloudSharp类的PointCloudPointer属性

@@ -105,7 +105,7 @@ public partial class MainWindow : Window
             var pv = new PointsVisual3D
             {
                 Color = bandColors[b],
-                Size  = 2,
+                Size = 2,
                 Points = new Point3DCollection(buckets[b])
             };
             viewport.Children.Add(pv);
@@ -118,8 +118,8 @@ public partial class MainWindow : Window
                                   cloud.GetZ(highlightMin));
             viewport.Children.Add(new PointsVisual3D
             {
-                Color  = Colors.Cyan,
-                Size   = 8,
+                Color = Colors.Cyan,
+                Size = 8,
                 Points = new Point3DCollection([pt])
             });
         }
@@ -129,8 +129,8 @@ public partial class MainWindow : Window
                                   cloud.GetZ(highlightMax));
             viewport.Children.Add(new PointsVisual3D
             {
-                Color  = Colors.Magenta,
-                Size   = 8,
+                Color = Colors.Magenta,
+                Size = 8,
                 Points = new Point3DCollection([pt])
             });
         }
@@ -161,8 +161,8 @@ public partial class MainWindow : Window
             var pts = ToPoint3DCollection(cloud);
             viewport.Children.Add(new PointsVisual3D
             {
-                Color  = palette[c % palette.Length],
-                Size   = 2,
+                Color = palette[c % palette.Length],
+                Size = 2,
                 Points = pts
             });
         }
@@ -176,7 +176,7 @@ public partial class MainWindow : Window
     /// <summary>Update the info text blocks.</summary>
     private void UpdateInfo()
     {
-        InputInfoText.Text  = $"输入点云：{_inputCloud.Size:N0} 个点";
+        InputInfoText.Text = $"输入点云：{_inputCloud.Size:N0} 个点";
         OutputInfoText.Text = $"输出点云：{_outputCloud.Size:N0} 个点";
     }
 
@@ -211,11 +211,11 @@ public partial class MainWindow : Window
         // Disk in the XY plane with z ≈ 0 + small noise
         for (int i = 0; i < planePoints; i++)
         {
-            double angle  = rng.NextDouble() * 2 * Math.PI;
-            double r      = Math.Sqrt(rng.NextDouble()) * 2.0; // uniform on disk radius 2
-            double x      = r * Math.Cos(angle);
-            double y      = r * Math.Sin(angle);
-            double z      = (rng.NextDouble() - 0.5) * 0.05;   // thin disk
+            double angle = rng.NextDouble() * 2 * Math.PI;
+            double r = Math.Sqrt(rng.NextDouble()) * 2.0; // uniform on disk radius 2
+            double x = r * Math.Cos(angle);
+            double y = r * Math.Sin(angle);
+            double z = (rng.NextDouble() - 0.5) * 0.05;   // thin disk
             cloud.Push(x, y, z);
         }
 
@@ -448,7 +448,7 @@ public partial class MainWindow : Window
         string axis = (PassAxisCombo.SelectedItem as System.Windows.Controls.ComboBoxItem)
                       ?.Content?.ToString() ?? "z";
         if (!float.TryParse(PassMinTxt.Text, out float mn)) mn = -0.5f;
-        if (!float.TryParse(PassMaxTxt.Text, out float mx)) mx =  0.5f;
+        if (!float.TryParse(PassMaxTxt.Text, out float mx)) mx = 0.5f;
         RunFilter("直通滤波", () =>
             Filter.passThroughFilter(_inputCloud.PointCloudXYZPointer, axis,
                                       mn, mx, 0, _outputCloud.PointCloudXYZPointer));
@@ -551,11 +551,11 @@ public partial class MainWindow : Window
 
     private void RgBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (!int.TryParse(RgNeighborTxt.Text,  out int nb))    nb    = 50;
-        if (!float.TryParse(RgSmoothTxt.Text,  out float sm))  sm    = 3.0f;
-        if (!float.TryParse(RgCurveTxt.Text,   out float cv))  cv    = 1.0f;
-        if (!int.TryParse(RgMinTxt.Text,        out int minS)) minS  = 50;
-        if (!int.TryParse(RgMaxTxt.Text,        out int maxS)) maxS  = 5_000_000;
+        if (!int.TryParse(RgNeighborTxt.Text, out int nb)) nb = 50;
+        if (!float.TryParse(RgSmoothTxt.Text, out float sm)) sm = 3.0f;
+        if (!float.TryParse(RgCurveTxt.Text, out float cv)) cv = 1.0f;
+        if (!int.TryParse(RgMinTxt.Text, out int minS)) minS = 50;
+        if (!int.TryParse(RgMaxTxt.Text, out int maxS)) maxS = 5_000_000;
 
         RunSegmentation("区域生长", (cloud, indices) =>
         {
@@ -566,11 +566,11 @@ public partial class MainWindow : Window
 
     private void ModRgBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (!int.TryParse(RgNeighborTxt.Text,  out int nb))    nb    = 50;
-        if (!float.TryParse(RgSmoothTxt.Text,  out float sm))  sm    = 3.0f;
-        if (!float.TryParse(RgCurveTxt.Text,   out float cv))  cv    = 1.0f;
-        if (!int.TryParse(RgMinTxt.Text,        out int minS)) minS  = 50;
-        if (!int.TryParse(RgMaxTxt.Text,        out int maxS)) maxS  = 5_000_000;
+        if (!int.TryParse(RgNeighborTxt.Text, out int nb)) nb = 50;
+        if (!float.TryParse(RgSmoothTxt.Text, out float sm)) sm = 3.0f;
+        if (!float.TryParse(RgCurveTxt.Text, out float cv)) cv = 1.0f;
+        if (!int.TryParse(RgMinTxt.Text, out int minS)) minS = 50;
+        if (!int.TryParse(RgMaxTxt.Text, out int maxS)) maxS = 5_000_000;
 
         if (!EnsureInputCloud()) return;
         try
