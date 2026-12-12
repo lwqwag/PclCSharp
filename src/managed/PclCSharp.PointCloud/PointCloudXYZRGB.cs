@@ -71,17 +71,34 @@ namespace PointCloudSharp
             get { return CountPointCloud(Handle); }
         }
 
+        private PointBuffer<PointXYZRGB> Points => new PointBuffer<PointXYZRGB>(_handle);
+
+        public PointXYZRGB this[int index]
+        {
+            get => Points.Read(index);
+            set => Points.Write(index, value);
+        }
+
+        public void Add(PointXYZRGB point) => Points.Add(point);
+        public void AddRange(PointXYZRGB[] points) => Points.AddRange(points);
+        public PointXYZRGB[] ToArray() => Points.ToArray(Size);
+        public int CopyTo(PointXYZRGB[] destination) => Points.CopyTo(destination);
+
+#if NET8_0_OR_GREATER
+        public void AddRange(ReadOnlySpan<PointXYZRGB> points) => Points.AddRange(points);
+        public int CopyTo(Span<PointXYZRGB> destination) => Points.CopyTo(destination);
+#endif
+
         public void GetPointValues(
             int index, out double x, out double y, out double z, out byte red, out byte green, out byte blue)
         {
-            var values = new double[6];
-            GetPoint(Handle, index, values);
-            x = values[0];
-            y = values[1];
-            z = values[2];
-            red = (byte)values[3];
-            green = (byte)values[4];
-            blue = (byte)values[5];
+            var point = Points.Read(index, allowMissing: true);
+            x = point.X;
+            y = point.Y;
+            z = point.Z;
+            red = point.R;
+            green = point.G;
+            blue = point.B;
         }
 
         public void SetPointValues(

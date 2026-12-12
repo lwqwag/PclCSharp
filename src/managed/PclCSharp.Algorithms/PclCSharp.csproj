@@ -3,7 +3,7 @@
     <AssemblyName>PclCSharp.Algorithms</AssemblyName>
     <RootNamespace>PclCSharp</RootNamespace>
     <PackageId>PclCSharp.Algorithms</PackageId>
-    <Description>PCL (Point Cloud Library) algorithms for .NET on Windows x64: filtering, features, keypoints, registration, segmentation and surface reconstruction.</Description>
+    <Description>PCL (Point Cloud Library) algorithms and visualization for .NET on Windows x64. Includes filtering, features, keypoints, registration, segmentation, surface reconstruction, point cloud viewers and charts.</Description>
     <PclCSharpNativeBinary>$(MSBuildThisFileDirectory)..\..\..\bin\PclCSharp.Native.Algorithms.dll</PclCSharpNativeBinary>
   </PropertyGroup>
 

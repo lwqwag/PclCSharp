@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0-windows</TargetFrameworks>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <PackageId>PclCSharp.Wpf</PackageId>
+    <Description>WPF VTK viewer for point clouds, range images and PolyData on Windows x64. Supports native and offscreen rendering, overlays, layers and point selection.</Description>
+    <PackageTags>$(PackageTags);wpf;vtk;visualization</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\PclCSharp.Algorithms\PclCSharp.csproj" />
+  </ItemGroup>
+</Project>

@@ -10,12 +10,18 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7559}") = "PclCSharp.Runtime", "src\ma
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7559}") = "WpfHelixDemo", "samples\WpfHelixDemo\WpfHelixDemo.csproj", "{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7559}") = "PclCSharp.Wpf", "src\managed\PclCSharp.Wpf\PclCSharp.Wpf.csproj", "{8596D1BE-E6D8-4D66-A341-82B801231414}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
 		Release|x64 = Release|x64
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{8596D1BE-E6D8-4D66-A341-82B801231414}.Debug|x64.ActiveCfg = Debug|x64
+		{8596D1BE-E6D8-4D66-A341-82B801231414}.Debug|x64.Build.0 = Debug|x64
+		{8596D1BE-E6D8-4D66-A341-82B801231414}.Release|x64.ActiveCfg = Release|x64
+		{8596D1BE-E6D8-4D66-A341-82B801231414}.Release|x64.Build.0 = Release|x64
 		{BA7B488C-547E-41A9-A256-4B1778F0E9C3}.Debug|x64.ActiveCfg = Debug|x64
 		{BA7B488C-547E-41A9-A256-4B1778F0E9C3}.Debug|x64.Build.0 = Debug|x64
 		{BA7B488C-547E-41A9-A256-4B1778F0E9C3}.Release|x64.ActiveCfg = Release|x64

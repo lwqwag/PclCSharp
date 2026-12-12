@@ -1,9 +1,5 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Runtime.InteropServices;
-using System.Text;
-using System.Threading.Tasks;
 
 /*
  * Copyright (c) 2022, 舒登登
@@ -85,121 +81,65 @@ namespace PointCloudSharp
         public static extern void resizeOrganized(IntPtr PointCloudPointer, int width, int height);
 
 
-        //字段
         private readonly NativeSafeHandle _handle;
-        private int _Width;
-        private int _Height;
-        private int _Size;
-        //private double[] _MinMaxXYZ;
-        //private double _MinX;
-        //private double _MinY;
-        //private double _MinZ;
-        //private double _MaxX;
-        //private double _MaxY;
-        //private double _MaxZ;
 
-
-        //不用布尔值bool是因为C#中bool占4个字节，C++中占1个字节，直接传递会因为字节不一样出错
-        // 声明width属性
         public int Width
         {
-            get
-            {
-                _Width = getPointCloudW(Handle);
-                return _Width;
-            }
+            get => getPointCloudW(Handle);
             set
             {
-                if (value < 0)
-                    throw new ArgumentOutOfRangeException(nameof(value));
+                if (value < 0) throw new ArgumentOutOfRangeException(nameof(value));
                 setPointCloudW(Handle, value);
             }
-
         }
-        // 声明 Height 属性
+
         public int Height
         {
-            get
-            {
-                _Height = getPointCloudH(Handle);
-                return _Height;
-            }
+            get => getPointCloudH(Handle);
             set
             {
-                if (value < 0)
-                    throw new ArgumentOutOfRangeException(nameof(value));
+                if (value < 0) throw new ArgumentOutOfRangeException(nameof(value));
                 setPointCloudH(Handle, value);
             }
-
         }
 
-        /// <summary>Gets or sets the PCL <c>is_dense</c> flag (no invalid points).</summary>
+        /// <summary>Gets or sets the PCL is_dense flag (no invalid points).</summary>
         public bool IsDense
         {
-            get { return getPointCloudIsDense(Handle) != 0; }
-            set { setPointCloudIsDense(Handle, value ? 1 : 0); }
-        }
-        // 声明 size 属性
-        public int Size
-        {
-            get
-            {
-                _Size = CountPointCloud(Handle);
-                return _Size;
-            }
-
+            get => getPointCloudIsDense(Handle) != 0;
+            set => setPointCloudIsDense(Handle, value ? 1 : 0);
         }
 
-        //// 声明 MinX 属性
-        //public double MinX
-        //{
-        //    get
-        //    {
-        //TODO
-        //2022626
-        //        //备忘录技巧，如果_MinMaxXYZ的值不为0，认为前面已经计算过极值了，就不需要再重复计算
-        //        //有一个问题，点云对象改变了，_MinMaxXYZ值也不为0，但是此时需要重新计算，需要解决这个问题
-        //        //if (_MinMaxXYZ[0] != 0)
-        //        //{
-        //        //    return _MinMaxXYZ[0];
-        //        //}
+        public int Size => CountPointCloud(Handle);
+        public IntPtr PointCloudXYZPointer => Handle;
 
-        //        getMinMaxXYZ(Handle, _MinMaxXYZ);
-        //        return _MinMaxXYZ[0];
-        //    }
-
-        //}
-
-        //析构之后可能出错,目前都运行良好。他日若有问题，优先检查指针问题
-        public IntPtr PointCloudXYZPointer
-        {
-            get
-            {
-                return Handle;
-            }
-
-        }
-
-        ///@brief 无参构造函数
-        ///@details 初始化一个空的点云对象
         public PointCloudXYZ()
         {
-            //_MinMaxXYZ = new double[6] { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,};
-
             _handle = new NativeSafeHandle(CreatePointCloud(), DeletePointCloud);
         }
 
-        ///@brief 有参构造函数
-        ///@details 传入点云文件地址，加载对应的点云对象到Handle中
-        ///@param path 点云文件路径
         public PointCloudXYZ(string path)
         {
-            //_MinMaxXYZ = new double[6] { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, };
             _handle = new NativeSafeHandle(loadPcFile(path), DeletePointCloud);
-
         }
-        ///@brief 无参析构函数
-        ///@details 内存管理。当对象的生存期结束时，释放掉点云对象内存。这里容易出现野指针，万分注意！
+
+        private PointBuffer<PointXYZ> Points => new PointBuffer<PointXYZ>(_handle);
+
+        public PointXYZ this[int index]
+        {
+            get => Points.Read(index);
+            set => Points.Write(index, value);
+        }
+
+        public void Add(PointXYZ point) => Points.Add(point);
+        public void AddRange(PointXYZ[] points) => Points.AddRange(points);
+        public PointXYZ[] ToArray() => Points.ToArray(Size);
+        public int CopyTo(PointXYZ[] destination) => Points.CopyTo(destination);
+
+#if NET8_0_OR_GREATER
+        public void AddRange(ReadOnlySpan<PointXYZ> points) => Points.AddRange(points);
+        public int CopyTo(Span<PointXYZ> destination) => Points.CopyTo(destination);
+#endif
 
         ///@brief 获得某点的X值
         ///@param index 点的索引号
@@ -298,8 +238,9 @@ namespace PointCloudSharp
         public int GetIndex(int row, int column)
         {
             if (row < 0 || row >= Height) throw new ArgumentOutOfRangeException(nameof(row));
-            if (column < 0 || column >= Width) throw new ArgumentOutOfRangeException(nameof(column));
-            return row * Width + column;
+            int width = Width;
+            if (column < 0 || column >= width) throw new ArgumentOutOfRangeException(nameof(column));
+            return row * width + column;
         }
 
         ///@brief 获得点云中的极值

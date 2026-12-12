@@ -8,7 +8,7 @@ PclCSharp provides .NET bindings for [PCL (Point Cloud Library)](https://pointcl
 
 - Target frameworks: `net48`, `net8.0`
 - PCL: CI pins vcpkg `2026.04.27` and builds PCL **1.15.1** (`pcl[vtk]`, release-only triplet)
-- Current development version: `1.15.1-beta.7` (prerelease; see NuGet for the latest package)
+- See [NuGet](https://www.nuget.org/packages/PclCSharp.Algorithms) for published versions.
 - License: GPL-3.0-only
 
 ## Features
@@ -16,6 +16,7 @@ PclCSharp provides .NET bindings for [PCL (Point Cloud Library)](https://pointcl
 | Area | Capabilities |
 | --- | --- |
 | Point types | `PointCloudXYZ`, `PointCloudXYZI`, `PointCloudXYZRGB`, `PointCloudXYZRGBA`, `PointCloudNormal`, `PointCloudPointNormal`, `PointCloudWithRange` (PCD/PLY range IO), `PointIndices`; `Narf36` value type |
+| Point access | All seven clouds support readonly point structs, indexers, `Add`, `AddRange`, `ToArray` and `CopyTo`. .NET 8 also supports span overloads. |
 | Version | `PclInfo.Version`, `Major`/`Minor`/`Revision`, `VersionNumber` |
 | Range images | `RangeImage.FromPointCloud`, `Width`/`Height`, `GetRanges`, `GetPoint`; `RangeImageBorderExtractor`, `NarfKeypoint`, `NarfDescriptor`; `RangeImageVisualizer` (native VTK window) |
 | File IO | Read PCD/PLY/TXT point clouds, write PCD/PLY; read/write OBJ/PLY/STL meshes; `PcdFields` reads, adds, updates and removes arbitrary PCD fields and writes them back (intensity, rgb, normals, custom fields) |
@@ -26,7 +27,7 @@ PclCSharp provides .NET bindings for [PCL (Point Cloud Library)](https://pointcl
 | Segmentation and fitting | ground extraction, region growing, Euclidean clustering; plane/line/sphere RANSAC |
 | Surface | MLS smoothing, convex/concave hull |
 | Geometry | 4×4 rigid transforms, concatenation (XYZ and field-preserving typed overloads), organized clouds, reusable KdTree/Octree indexes, voxel search |
-| Visualization | WPF + HelixToolkit sample (`samples/WpfHelixDemo`); `RangeImageVisualizer` (PCL visualization, native VTK window) |
+| Visualization | Standalone `PCLVisualizer`, `CloudViewer`, `PCLPlotter` and `RangeImageVisualizer`. Embedded [WPF VtkView](src/managed/PclCSharp.Wpf) for XYZ clouds, range images and .vtk/.vtp PolyData, plus a HelixToolkit sample. |
 
 NuGet packages:
 
@@ -35,6 +36,7 @@ NuGet packages:
 | `PclCSharp.Runtime.win-x64` | Native PCL, VTK, Boost, FLANN and other runtime DLLs (about 33 MB, 184 files) plus third-party licenses |
 | `PclCSharp.PointCloud` | `PclCSharp.PointCloud.dll`, `PclCSharp.Native.PointCloud.dll`; depends on the runtime package |
 | `PclCSharp.Algorithms` | `PclCSharp.Algorithms.dll`, `PclCSharp.Native.Algorithms.dll`; depends on the point cloud package |
+| `PclCSharp.Wpf` | Embedded `VtkView` control for .NET 8 WPF on Windows x64. Depends on Algorithms. |
 
 ## Install
 
@@ -43,6 +45,12 @@ dotnet add package PclCSharp.Algorithms --prerelease
 ```
 
 Installing `PclCSharp.Algorithms` brings in the point cloud library and the runtime package transitively. Native DLLs are copied to the application output directory; no separate PCL installation is required. **x64 only.**
+
+For a `net8.0-windows` WPF app, install just the viewer package. It includes Algorithms and its dependencies transitively.
+
+```powershell
+dotnet add package PclCSharp.Wpf --prerelease
+```
 
 ## Quick start
 
@@ -130,7 +138,7 @@ See [docs/BuildWithVcpkg.md](docs/BuildWithVcpkg.md) for prerequisites and troub
 ## Release
 
 - `.github/workflows/build.yml`: builds and runs native tests on pushes to `main` and pull requests.
-- `.github/workflows/publish.yml`: on a `v*.*.*` tag, builds, tests, packs the three NuGet packages, creates a GitHub release, and publishes through NuGet trusted publishing (OIDC).
+- `.github/workflows/publish.yml`: on a `v*.*.*` tag, builds, tests, packs the four NuGet packages, creates a GitHub release, and publishes through NuGet trusted publishing (OIDC).
 - Local packaging uses `pack.ps1` to produce runtime/lib/demo zips.
 
 See [docs/Release.md](docs/Release.md) (currently Chinese).
@@ -138,7 +146,7 @@ See [docs/Release.md](docs/Release.md) (currently Chinese).
 ## Known limitations
 
 - Windows x64 only; no Linux/macOS build.
-- PCL's `visualization` module is now built, but only `RangeImageVisualizer` is wrapped; `PCLVisualizer` / `CloudViewer` still have no managed API. `RangeImageVisualizer.Show` opens a separate native VTK window and blocks until it closes; it cannot be embedded in a WPF layout.
+- Standalone windows require PCL's `visualization` module. The cloud viewers currently support XYZ and XYZRGB and expose a subset of PCL's callbacks. Use `PclCSharp.Wpf` and `VtkView` to embed point clouds or range images in WPF.
 - OpenNI grabbers and `on_nurbs` are still not part of the build.
 - Conditional filter fields are limited to the fields registered by PCL (for example x/y/z, intensity and normal fields); r/g/b/a are not separate RGB/RGBA fields and cannot be compared directly.
 - `Filter.ConditionalRemoval` has no `negative` parameter (PCL ConditionalRemoval does not provide one); express the inverse through condition composition.

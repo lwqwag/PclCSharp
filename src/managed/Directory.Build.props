@@ -7,7 +7,7 @@
     <Product>PclCSharp</Product>
     <Copyright>Copyright © 2022-2026 PclCSharp contributors</Copyright>
 
-    <!-- NuGet package metadata shared by the two libraries.
+    <!-- NuGet package metadata shared by the managed projects.
          Release builds pass -p:Version=<tag without the leading v>. -->
     <Version>0.1.0</Version>
     <Authors>booksuper, lwqwag</Authors>

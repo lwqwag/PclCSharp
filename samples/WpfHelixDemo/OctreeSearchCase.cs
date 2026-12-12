@@ -12,10 +12,7 @@ namespace WpfHelixDemo
             if (cloud == null || cloud.Size == 0)
                 return;
 
-            int queryIndex = 0;
-            double qx = cloud.GetX(queryIndex);
-            double qy = cloud.GetY(queryIndex);
-            double qz = cloud.GetZ(queryIndex);
+            var query = cloud[0];
 
             // 八叉树分辨率需要与点云尺度匹配。
             const double resolution = 0.02;
@@ -23,7 +20,7 @@ namespace WpfHelixDemo
             int foundKnn = OctreeSearch.NearestKSearch(
                 cloud.PointCloudXYZPointer,
                 resolution,
-                qx, qy, qz,
+                query.X, query.Y, query.Z,
                 k: 10,
                 out int[] knnIndices,
                 out float[] knnDist2);
@@ -31,7 +28,7 @@ namespace WpfHelixDemo
             int foundRadius = OctreeSearch.RadiusSearch(
                 cloud.PointCloudXYZPointer,
                 resolution,
-                qx, qy, qz,
+                query.X, query.Y, query.Z,
                 radius: 0.05,
                 maxNeighbors: 128,
                 out int[] radiusIndices,

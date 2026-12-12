@@ -273,19 +273,29 @@ namespace PclCSharp
                     throw new ArgumentOutOfRangeException(nameof(indices));
             }
 
-            var values = new float[checked(indices.Length * 42)];
+            const int floatsPerDescriptor = 6 + Narf36.DescriptorSize;
+            var values = new float[checked(indices.Length * floatsPerDescriptor)];
             var count = narfDescriptors(
                 range.Handle, indices, indices.Length, supportSize, rotationInvariant ? 1 : 0,
                 values, values.Length);
+            // Multiple dominant rotations can produce more than one descriptor per keypoint.
+            // An undersized buffer returns the negated number of floats required.
+            if (count < -values.Length)
+            {
+                values = new float[checked(-count)];
+                count = narfDescriptors(
+                    range.Handle, indices, indices.Length, supportSize, rotationInvariant ? 1 : 0,
+                    values, values.Length);
+            }
             if (count < 0)
                 throw new InvalidOperationException("NARF descriptor computation failed.");
 
             var descriptors = new Narf36[count];
             for (var i = 0; i < count; ++i)
             {
-                var offset = i * 42;
-                var bins = new float[36];
-                Array.Copy(values, offset + 6, bins, 0, 36);
+                var offset = i * floatsPerDescriptor;
+                var bins = new float[Narf36.DescriptorSize];
+                Array.Copy(values, offset + 6, bins, 0, bins.Length);
                 descriptors[i] = new Narf36(
                     values[offset], values[offset + 1], values[offset + 2],
                     values[offset + 3], values[offset + 4], values[offset + 5], bins);

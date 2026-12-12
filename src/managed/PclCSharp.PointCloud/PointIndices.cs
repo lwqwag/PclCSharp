@@ -32,19 +32,7 @@ namespace PointCloudSharp
 
         //字段
         private readonly NativeSafeHandle _handle;
-        private int _Size;
-        //不用布尔值bool是因为C#中bool占4个字节，C++中占1个字节，直接传递会因为字节不一样出错
-
-        // 声明 size 属性
-        public int Size
-        {
-            get
-            {
-                _Size = CountPointIndices(Handle);
-                return _Size;
-            }
-
-        }
+        public int Size => CountPointIndices(Handle);
         //析构之后可能出错
         public IntPtr PointIndicesPointer
         {

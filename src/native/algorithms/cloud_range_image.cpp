@@ -11,6 +11,7 @@
 #include <Eigen/Geometry>
 
 #include <cmath>
+#include <limits>
 
 using namespace pcl_csharp;
 
@@ -194,8 +195,12 @@ PCL_CSHARP_EXPORT int __stdcall narfDescriptors(
 
         pcl::PointCloud<pcl::Narf36> descriptors;
         descriptor.compute(descriptors);
-        if (descriptors.size() * 42 > static_cast<std::size_t>(capacity))
-            return -static_cast<int>(descriptors.size() * 42);
+        constexpr int floatsPerDescriptor = 6 + 36;
+        if (descriptors.size() > std::numeric_limits<int>::max() / floatsPerDescriptor)
+            return algorithm_failed;
+        const int required = static_cast<int>(descriptors.size()) * floatsPerDescriptor;
+        if (required > capacity)
+            return -required;
 
         for (const auto& item : descriptors)
         {
@@ -220,7 +225,10 @@ PCL_CSHARP_EXPORT int __stdcall rangeImageVisualizerShow(
     void* rangeImage, double minValue, double maxValue, int grayscale, const char* title)
 {
     auto* handle = static_cast<RangeImageHandle*>(rangeImage);
-    if (!handle || !std::isfinite(minValue) || !std::isfinite(maxValue) || minValue > maxValue)
+    // PCL uses -infinity and +infinity for automatic lower and upper bounds.
+    if (!handle || !(minValue <= maxValue) ||
+        minValue == std::numeric_limits<double>::infinity() ||
+        maxValue == -std::numeric_limits<double>::infinity())
         return invalid_argument;
 
     try

@@ -8,7 +8,7 @@ PclCSharp 是 [PCL（Point Cloud Library）](https://pointclouds.org/) 的 .NET 
 
 - 托管库目标框架：`net48`、`net8.0`
 - PCL：CI 固定 vcpkg `2026.04.27`，构建 PCL **1.15.1**（`pcl[vtk]`，Release-only triplet）
-- 当前开发版本：`1.15.1-beta.7`（预发布，最新包以 NuGet 页面为准）
+- 发布版本见 [NuGet](https://www.nuget.org/packages/PclCSharp.Algorithms)。
 - 许可证：GPL-3.0-only
 
 ## 功能概览
@@ -16,6 +16,7 @@ PclCSharp 是 [PCL（Point Cloud Library）](https://pointclouds.org/) 的 .NET 
 | 模块 | 能力 |
 | --- | --- |
 | 点云类型 | `PointCloudXYZ`、`PointCloudXYZI`、`PointCloudXYZRGB`、`PointCloudXYZRGBA`、`PointCloudNormal`、`PointCloudPointNormal`、`PointCloudWithRange`（PCD/PLY 保留 range）、`PointIndices`；`Narf36` 值类型 |
+| [单点与批量读写](docs/Algorithms.md#单点与批量读写) | 七种点云均支持只读单点结构体、索引器、`Add`、`AddRange`、`ToArray` 和 `CopyTo`。.NET 8 还支持 Span 重载。 |
 | 版本信息 | `PclInfo.Version`、`Major`/`Minor`/`Revision`、`VersionNumber` |
 | 深度图 | `RangeImage.FromPointCloud`、`Width`/`Height`、`GetRanges`、`GetPoint`；`RangeImageBorderExtractor`、`NarfKeypoint`、`NarfDescriptor`；`RangeImageVisualizer`（原生 VTK 窗口） |
 | 文件读写 | PCD/PLY/TXT 点云读取，PCD/PLY 点云保存；OBJ/PLY/STL 网格读写；`PcdFields` 读取、添加、修改、删除 PCD 任意字段并写回（intensity、rgb、法线、自定义字段） |
@@ -26,7 +27,7 @@ PclCSharp 是 [PCL（Point Cloud Library）](https://pointclouds.org/) 的 .NET 
 | 分割与拟合 | 地面提取、区域生长、欧氏聚类；平面/直线/球面 RANSAC |
 | 曲面 | MLS 平滑、凸包、凹包 |
 | 几何操作 | 4×4 刚体变换、点云拼接（XYZ 及带字段类型，保留字段）、有序点云、可复用 KdTree/Octree 索引、体素搜索 |
-| 可视化 | WPF + HelixToolkit 示例（`samples/WpfHelixDemo`）；`RangeImageVisualizer`（PCL visualization，原生 VTK 窗口） |
+| 可视化 | [PCL 独立窗口](docs/Algorithms.md#pcl-可视化窗口)提供 `PCLVisualizer`、`CloudViewer`、`PCLPlotter` 和 `RangeImageVisualizer`。[WPF 内嵌 VTK 控件](docs/Algorithms.md#vtkview)支持原生和离屏渲染、覆盖层、图层管理、点选和框选。 |
 
 NuGet 包结构：
 
@@ -35,6 +36,7 @@ NuGet 包结构：
 | `PclCSharp.Runtime.win-x64` | PCL、VTK、Boost、FLANN 等原生运行时 DLL（约 33 MB，184 个文件）及第三方许可证 |
 | `PclCSharp.PointCloud` | `PclCSharp.PointCloud.dll`、`PclCSharp.Native.PointCloud.dll`，依赖 Runtime 包 |
 | `PclCSharp.Algorithms` | `PclCSharp.Algorithms.dll`、`PclCSharp.Native.Algorithms.dll`，依赖 PointCloud 包 |
+| `PclCSharp.Wpf` | .NET 8 Windows x64 的 `VtkView` 控件，依赖 Algorithms 包 |
 
 ## 安装
 
@@ -43,6 +45,12 @@ dotnet add package PclCSharp.Algorithms --prerelease
 ```
 
 安装 `PclCSharp.Algorithms` 会传递引入点云库和运行时包；原生 DLL 会复制到应用输出目录，不需要额外安装 PCL。平台仅支持 **x64**。
+
+使用 [WPF 内嵌控件](docs/Algorithms.md#vtkview) 时，在 `net8.0-windows` WPF 项目中只需安装以下包，它会自动引入 Algorithms 及其依赖。
+
+```powershell
+dotnet add package PclCSharp.Wpf --prerelease
+```
 
 ## 快速开始
 
@@ -120,6 +128,7 @@ ctest --test-dir build -C Release --output-on-failure -L native
 | --- | --- |
 | [`PclCSharp.sln`](PclCSharp.sln) | 托管库、运行时包和 WPF 示例的解决方案 |
 | [`src/managed`](src/managed) | SDK 风格托管项目：Runtime、PointCloud、Algorithms |
+| [`src/managed/PclCSharp.Wpf`](src/managed/PclCSharp.Wpf) | .NET 8 WPF 控件 `VtkView`，支持 NuGet 和项目引用 |
 | [`src/native`](src/native) | CMake 原生点云存储和算法实现 |
 | [`samples/WpfHelixDemo`](samples/WpfHelixDemo) | WPF + HelixToolkit 点云查看/算法演示 |
 | [`samples/data`](samples/data) | PCD/PLY/OBJ/STL/TXT 示例数据 |
@@ -130,7 +139,7 @@ ctest --test-dir build -C Release --output-on-failure -L native
 ## 发布
 
 - `.github/workflows/build.yml`：推送到 `main` 或提交 PR 时构建并运行原生测试。
-- `.github/workflows/publish.yml`：推送 `v*.*.*` tag 时构建、测试、打包三个 NuGet 包、创建 GitHub Release，并通过 NuGet trusted publishing（OIDC）发布。
+- `.github/workflows/publish.yml`：推送 `v*.*.*` tag 时构建、测试、打包四个 NuGet 包、创建 GitHub Release，并通过 NuGet trusted publishing（OIDC）发布。
 - 本地打包使用 `pack.ps1`，输出 runtime/lib/demo 三个 zip。
 
 详见[发布流程](docs/Release.md)。
@@ -138,7 +147,7 @@ ctest --test-dir build -C Release --output-on-failure -L native
 ## 已知限制
 
 - 仅支持 Windows x64；没有 Linux/macOS 构建。
-- PCL `visualization` 模块现已构建，但只封装了 `RangeImageVisualizer`；`PCLVisualizer` / `CloudViewer` 仍未提供托管接口。`RangeImageVisualizer.Show` 会打开独立的原生 VTK 窗口并阻塞到窗口关闭，不能直接嵌入 WPF 界面。
+- PCL 独立窗口需要启用 `visualization`。点云查看器目前支持 XYZ 和 XYZRGB，未覆盖 PCL 的全部点类型和回调。WPF 内嵌点云或深度图请使用 `PclCSharp.Wpf` 的 `VtkView`。
 - OpenNI 采集器和 `on_nurbs` 仍未包含在当前构建中。
 - 条件滤波的可用字段由 PCL 点类型注册字段决定（如 x/y/z、intensity、法线字段）；RGB/RGBA 的 r/g/b/a 不是独立字段，不能直接按通道比较。
 - `Filter.ConditionalRemoval` 没有 `negative` 参数（PCL `ConditionalRemoval` 不提供），可通过条件组合表达筛选逻辑。

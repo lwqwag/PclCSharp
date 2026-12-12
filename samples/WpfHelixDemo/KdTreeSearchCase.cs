@@ -12,21 +12,18 @@ namespace WpfHelixDemo
             if (cloud == null || cloud.Size == 0)
                 return;
 
-            int queryIndex = 0;
-            double qx = cloud.GetX(queryIndex);
-            double qy = cloud.GetY(queryIndex);
-            double qz = cloud.GetZ(queryIndex);
+            var query = cloud[0];
 
             int foundKnn = KdTreeSearch.NearestKSearch(
                 cloud.PointCloudXYZPointer,
-                qx, qy, qz,
+                query.X, query.Y, query.Z,
                 k: 10,
                 out int[] knnIndices,
                 out float[] knnDist2);
 
             int foundRadius = KdTreeSearch.RadiusSearch(
                 cloud.PointCloudXYZPointer,
-                qx, qy, qz,
+                query.X, query.Y, query.Z,
                 radius: 0.05,
                 maxNeighbors: 128,
                 out int[] radiusIndices,

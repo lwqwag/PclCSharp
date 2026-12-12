@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>PointCloudSharpDll</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <PackageId>PclCSharp.PointCloud</PackageId>
     <Description>Point cloud types (PointCloudXYZ, PointCloudXYZRGB, normals and indices) for the PclCSharp PCL wrapper on Windows x64.</Description>
     <PclCSharpNativeBinary>$(MSBuildThisFileDirectory)..\..\..\bin\PclCSharp.Native.PointCloud.dll</PclCSharpNativeBinary>

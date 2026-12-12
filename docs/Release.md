@@ -1,12 +1,13 @@
 # NuGet 发布流程
 
-[`publish.yml`](../.github/workflows/publish.yml) 在推送版本 tag 时自动打包并发布三个 NuGet 包：
+[`publish.yml`](../.github/workflows/publish.yml) 在推送版本 tag 时自动打包并发布以下四个 NuGet 包。
 
 | 包 | 内容 |
 | --- | --- |
 | `PclCSharp.Runtime.win-x64` | PCL/VTK/Boost/FLANN 等 184 个运行时 DLL（约 33 MB）+ 第三方许可证声明，没有可调用的 API |
 | `PclCSharp.PointCloud` | 托管点云类型库 + `PclCSharp.Native.PointCloud.dll`，依赖 `PclCSharp.Runtime.win-x64` |
 | `PclCSharp.Algorithms` | 托管算法库 + `PclCSharp.Native.Algorithms.dll`，依赖 `PclCSharp.PointCloud` |
+| `PclCSharp.Wpf` | .NET 8 Windows x64 的 `VtkView` 控件，依赖 `PclCSharp.Algorithms` |
 
 包内容说明见 [NuGet.md](NuGet.md)。GitHub Release 仍然附带 `runtime/lib/demo` 三个 zip，其中 `runtime-<version>-win-x64.zip` 的 DLL 与 Runtime 包一致，并额外包含 `THIRD-PARTY-NOTICES.md` 和 `licenses/`。
 
@@ -21,7 +22,7 @@
    | Repository | `PclCSharp` |
    | Workflow File | `publish.yml` |
    | Environment | `release` |
-   | Glob Patterns and Packages | `PclCSharp*`（或分别列出三个包 ID） |
+   | Glob Patterns and Packages | `PclCSharp*`（或分别列出上表四个包 ID，含 `PclCSharp.Wpf`） |
 
    Workflow File 只填文件名（不含路径）；Environment 必须与 workflow 里的 `environment: release` 一致。Glob 必须匹配实际包 ID，否则推送会返回 403 “does not have permission to access the specified package”。
 
@@ -44,7 +45,7 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-`publish.yml` 依次执行：原生库构建 → 原生测试 → 托管库构建 → WPF 示例发布 → 收集运行时 DLL（`depend/x64`）→ 收集第三方许可证 → `dotnet pack`（Runtime / PointCloud / Algorithms）→ 打 release zip → NuGet OIDC 登录并**按 Runtime → PointCloud → Algorithms 顺序推送** → 创建 GitHub Release。版本号取自 tag 去掉前缀 `v`，同时写入包和程序集版本。
+`publish.yml` 构建并测试原生库，构建托管库和 WPF 示例，收集运行时 DLL 与许可证，再生成 NuGet 包和发布压缩包。通过 NuGet OIDC 登录后，工作流按 **Runtime → PointCloud → Algorithms → Wpf** 的顺序推送，最后创建 GitHub Release。四个包共用去掉前缀 `v` 的标签版本号。WPF 控件使用 Algorithms 包中的原生 VTK 入口，发布时需要启用 `PCLCSHARP_ENABLE_VISUALIZATION`。
 
 重复推送同一版本时，`dotnet nuget push --skip-duplicate` 会跳过已存在的版本而不是报错，便于失败后重跑。
 
@@ -61,6 +62,9 @@ dotnet pack src/managed/PclCSharp.PointCloud/PclCSharp.PointCloud.csproj `
 
 dotnet pack src/managed/PclCSharp.Algorithms/PclCSharp.csproj `
   -c Release -p:Platform=x64 -p:Version=0.1.0 -o dist/nuget
+
+dotnet pack src/managed/PclCSharp.Wpf/PclCSharp.Wpf.csproj `
+  -c Release -p:Platform=x64 -p:Version=0.1.0 -o dist/nuget
 ```
 
 用 `tar -tf` 检查包内容：
@@ -72,6 +76,10 @@ buildTransitive/PclCSharp.Algorithms.targets
 lib/net48/PclCSharp.Algorithms.dll
 lib/net8.0/PclCSharp.Algorithms.dll
 runtimes/win-x64/native/PclCSharp.Native.Algorithms.dll
+
+# PclCSharp.Wpf.0.1.0.nupkg
+NuGet.md
+lib/net8.0-windows7.0/PclCSharp.Wpf.dll
 
 # PclCSharp.Runtime.win-x64.0.1.0.nupkg
 NuGet.md

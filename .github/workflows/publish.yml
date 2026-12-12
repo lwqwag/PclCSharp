@@ -1,7 +1,7 @@
 name: Publish PclCSharp Release
 
 # Trigger on a version tag push (e.g. v1.2.3) or manually via the Actions UI.
-# Builds the native and managed libraries, publishes the two NuGet packages,
+# Builds the native and managed libraries, publishes the NuGet packages,
 # and creates the GitHub Release with the runtime/lib/demo zips.
 on:
   push:
@@ -231,6 +231,10 @@ jobs:
           -Configuration Release `
           -Clean
 
+    - name: Test managed point buffers on .NET Framework 4.8 and .NET 8
+      shell: pwsh
+      run: ./tests/PointBufferSmoke/run.ps1
+
     - name: Collect runtime license notices
       shell: pwsh
       run: |
@@ -268,7 +272,8 @@ jobs:
         foreach ($project in @(
             'src/managed/PclCSharp.Runtime/PclCSharp.Runtime.csproj',
             'src/managed/PclCSharp.PointCloud/PclCSharp.PointCloud.csproj',
-            'src/managed/PclCSharp.Algorithms/PclCSharp.csproj')) {
+            'src/managed/PclCSharp.Algorithms/PclCSharp.csproj',
+            'src/managed/PclCSharp.Wpf/PclCSharp.Wpf.csproj')) {
           dotnet pack $project `
             --configuration Release -p:Platform=x64 -p:Version=$ver `
             --output dist/nuget --nologo
@@ -305,7 +310,7 @@ jobs:
 
         # Publish the runtime and dependency packages first so restores never
         # see a package graph that points at a package which does not exist yet.
-        foreach ($id in @('PclCSharp.Runtime.win-x64', 'PclCSharp.PointCloud', 'PclCSharp.Algorithms')) {
+        foreach ($id in @('PclCSharp.Runtime.win-x64', 'PclCSharp.PointCloud', 'PclCSharp.Algorithms', 'PclCSharp.Wpf')) {
           $package = "dist/nuget/$id.$ver.nupkg"
           if (-not (Test-Path $package)) { throw "Package not found: $package" }
           dotnet nuget push $package `

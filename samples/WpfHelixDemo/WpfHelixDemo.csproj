@@ -18,6 +18,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\managed\PclCSharp.Wpf\PclCSharp.Wpf.csproj" />
     <ProjectReference Include="..\..\src\managed\PclCSharp.Algorithms\PclCSharp.csproj" />
     <ProjectReference Include="..\..\src\managed\PclCSharp.PointCloud\PclCSharp.PointCloud.csproj" />
   </ItemGroup>

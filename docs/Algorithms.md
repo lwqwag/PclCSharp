@@ -24,6 +24,47 @@
 | PCD 字段 | `PcdFields.Load`、`Fields`、`GetFloatField` / `GetIntField`、`SetFloatField` / `SetField` / `RemoveField`、`Save` | 读取、添加、修改、删除并写回 PCD 字段，不要求固定点类型。 |
 | 网格 | `PolygonMesh.Load` / `Save`、`GetVertices` / `GetPolygons`、`SetVertices` / `AddPolygon` | OBJ / PLY / STL 网格读写，支持迭代多边形并重新组装网格。 |
 
+## 单点与批量读写
+
+`PclCSharp.PointCloud` 中的点云容器拥有原生资源，请用 `using` 释放。单个点属于 `PointCloudSharp` 命名空间，是按值复制的 `readonly struct`。
+
+| 点云容器 | 单点类型 | 字段 |
+| --- | --- | --- |
+| `PointCloudXYZ` | `PointXYZ` | X、Y、Z |
+| `PointCloudXYZI` | `PointXYZI` | X、Y、Z、Intensity |
+| `PointCloudXYZRGB` | `PointXYZRGB` | X、Y、Z、R、G、B |
+| `PointCloudXYZRGBA` | `PointXYZRGBA` | X、Y、Z、R、G、B、A |
+| `PointCloudNormal` | `Normal` | NormalX、NormalY、NormalZ、Curvature |
+| `PointCloudPointNormal` | `PointXYZNormal` | X、Y、Z、NormalX、NormalY、NormalZ、Curvature |
+| `PointCloudWithRange` | `PointWithRange` | X、Y、Z、Range |
+
+颜色通道为 `byte`，其他字段为 `float`。算法包中已有的 `PclCSharp.PointNormal` 继续表示法向量与曲率，原有 API 保持不变。
+
+```csharp
+using PointCloudSharp;
+
+using (var cloud = new PointCloudXYZ())
+{
+    cloud.Add(new PointXYZ(1, 2, 3));
+    cloud.AddRange(new[] { new PointXYZ(4, 5, 6), new PointXYZ(7, 8, 9) });
+    var first = cloud[0];
+    cloud[0] = new PointXYZ(first.X, first.Y, first.Z + 1);
+    PointXYZ[] snapshot = cloud.ToArray();
+
+    // 在后续帧中复用 buffer，按返回值读取有效部分。
+    var buffer = new PointXYZ[cloud.Size];
+    int count = cloud.CopyTo(buffer);
+}
+```
+
+- `ToArray()` 返回独立快照。原生层按字段转换 PCL 的对齐布局。带颜色的点按 R、G、B 顺序传递。
+- `CopyTo` 将整云复制到目标开头，返回写入点数，尾部保留原值。容量不足时抛出 `ArgumentException`，不会部分写入。
+- 索引器越界抛出 `ArgumentOutOfRangeException`。替换单点保留有序尺寸。追加非空数据后宽度变为总点数，高度变为 1。空追加保留原尺寸。
+- 新接口写入含 NaN 或无穷大的点时将原生 `is_dense` 置为 false。替换单点不会扫描整云来恢复该标记。
+- .NET 8 可传入 `ReadOnlySpan<T>` 和 `Span<T>`，例如 `cloud.AddRange(source.AsSpan(start, length))` 和 `cloud.CopyTo(destination.AsSpan(offset))`。传输只在调用期间使用缓冲区。请勿在复制期间并发修改点云。
+
+在仓库根目录完成原生 Release 构建后，运行 `./tests/PointBufferSmoke/run.ps1` 检查两个框架。加上 `-Measure` 可在 .NET 8 比较百万点逐坐标读取和批量读取的耗时，并统计 RGB 单点读取的托管分配量。
+
 ## 滤波、特征和配准示例
 
 ```csharp
@@ -224,16 +265,136 @@ Narf36[] descriptors = NarfDescriptor.Compute(range, keypoints, supportSize: 0.5
 
 `BorderDescription` 暴露 `X`、`Y`、`Traits`（PCL `BorderTraits` 32 位 bitmask）以及 `HasTrait(BorderTrait)`；`BorderTrait` 覆盖 obstacle/shadow/veil 及方向位。
 
-`NarfKeypoint` 返回 RangeImage 的像素索引；`NarfDescriptor` 接受这些索引并返回 `Narf36[]`。对平面或退化输入，关键点可能为 0，这是正常结果。
+`NarfKeypoint` 返回 RangeImage 的像素索引。`NarfDescriptor` 接受这些索引并返回 `Narf36[]`。默认启用旋转不变模式，同一个关键点可能产生多个方向的描述子，请按返回数组的实际长度遍历。平面或退化输入可能没有关键点。
 
 ```csharp
 // 打开原生 VTK 窗口；阻塞到窗口关闭（按 q 关闭）
 RangeImageVisualizer.Show(range, minValue: 0, maxValue: 10, grayscale: false, title: "Range Image");
 ```
 
-`RangeImageVisualizer.Show` 依赖构建时启用的 PCL `visualization` 模块。它是独立的原生 VTK 窗口，不能直接嵌入 WPF；WPF 内嵌显示仍建议用 HelixToolkit 或导出图像。
+`RangeImageVisualizer.Show(range)` 由 PCL 自动确定显示范围，也可以像上例那样指定上下限。该接口依赖构建时启用的 PCL `visualization` 模块，会打开独立的原生 VTK 窗口并阻塞到窗口关闭。WPF 内嵌显示请使用 [VtkView.ShowRangeImage](#vtkview)。
 
-**限制**：`RangeImage` 不提供保存/加载；`PointCloudWithRange` 已支持 PCD/PLY 读写（round-trip 保留 `range` 字段）。`PCLVisualizer` / `CloudViewer` 仍未封装。
+`RangeImage` 不提供保存和加载。`PointCloudWithRange` 支持 PCD/PLY 读写并保留 `range` 字段。
+
+## PCL 可视化窗口
+
+`PclCSharp.Algorithms` 的 `PclCSharp` 命名空间提供以下三个独立窗口，支持 .NET Framework 4.8 和 .NET 8 Windows x64。需要启用 PCL `visualization` 的原生库和可用的 OpenGL 桌面。用 `using` 在同一线程创建、操作和释放窗口。不要在 WPF UI 线程运行阻塞循环。
+
+### CloudViewer
+
+快速查看 `PointCloudXYZ` 或 `PointCloudXYZRGB`。PCL 使用自己的渲染线程，`ShowCloud` 等待当前帧提交完成。连续调用时使用相同的 ID 更新画面。以下示例中的 `cloud` 是已有的非空点云。
+
+```csharp
+using (var viewer = new CloudViewer("Preview"))
+{
+    viewer.ShowCloud(cloud);
+    while (!viewer.WasStopped(10))
+        System.Threading.Thread.Sleep(10);
+}
+```
+
+### PCLVisualizer
+
+用两个视口对比 XYZ 点云 `cloud` 和 `filtered`。视口坐标与 RGB 分量范围均为 0 到 1。视口编号 0 表示全部视口。不同视口的对象也要用不同的 ID。添加和更新点云会复制输入，调用结束后可以释放原始对象。
+
+```csharp
+using (var viewer = new PCLVisualizer("Before / After"))
+{
+    int left = viewer.CreateViewPort(0, 0, 0.5, 1);
+    int right = viewer.CreateViewPort(0.5, 0, 1, 1);
+    viewer.SetBackgroundColor(0.1, 0.15, 0.2, left);
+    viewer.AddPointCloud(cloud, "input", left);
+    viewer.AddPointCloud(filtered, "result", right);
+    viewer.SetPointColor(1, 0.55, 0.1, "result", right);
+    viewer.SetPointSize(3, "result", right);
+    viewer.AddCoordinateSystem(0.1);
+    viewer.AddText("Press F8 to reset", 10, 10, "hint", left);
+    viewer.Keyboard += (key, down) => { if (down && key == "F8") viewer.ResetCamera(); };
+    viewer.Mouse += (type, button, x, y) =>
+    {
+        if (type == ViewerMouseEvent.Press) viewer.UpdateText($"({x}, {y})", 10, 10, "hint");
+    };
+    viewer.ResetCamera();
+    viewer.Spin();
+}
+```
+
+播放连续帧时，在 `while (!viewer.WasStopped)` 循环中调用 `UpdatePointCloud(next, "result")` 和 `SpinOnce(16)`。键鼠事件在每轮原生事件处理结束后派发。带布尔返回值的添加、修改或删除操作失败时返回 `false`，例如 ID 已存在或更新目标不存在。
+
+`AddPointCloud` 和 `UpdatePointCloud` 支持 XYZ 和 XYZRGB。`AddPointCloudNormals` 需要一一对应的 XYZ 和 `PointCloudNormal`，可用 `Features.EstimateNormalCloud` 计算法线。支持 `SetCameraPosition`、`AddLine`、`AddSphere`、`AddPlane` 和 `AddCone`。圆锥的轴向量长度决定高度，角度单位为度。
+
+### PCLPlotter
+
+`AddPlotData(x, y)` 接收两个等长的 `double[]`。`AddHistogramData(samples, bins)` 对原始样本分箱。`AddFeatureHistogram` 则从已分箱的特征数组中按点索引取一行，直接绘制各维的值。PFH 用 `Features.PfhBinCount`（125），FPFH 用 `Features.FpfhBinCount`（33）。所选行必须全为有限值。
+
+```csharp
+var fpfh = Features.ComputeFpfh(cloud, normalRadius: 0.03, featureRadius: 0.06);
+using (var plot = new PCLPlotter("Descriptor"))
+{
+    plot.SetLabels("FPFH", "Bin", "Value");
+    plot.AddFeatureHistogram(fpfh, Features.FpfhBinCount, index: 0);
+    plot.Plot();
+}
+```
+
+在已完成原生 Release 构建的 Windows 桌面运行以下测试。测试会打开并自动关闭这三种窗口，检查帧更新、键鼠事件和图表。
+
+```powershell
+$env:PATH = (Resolve-Path bin).Path + ';' + $env:PATH
+dotnet run --project tests/VisualizationSmoke -c Release -p:Platform=x64
+```
+
+## VtkView
+
+在 Windows x64 上使用默认开启可视化的原生构建。编译 `PclCSharp.sln` 后，运行 `WpfHelixDemo`，在「IO 加载」中生成合成点云，再点击「VTK 输入」或「输入深度图」。也可直接点击「打开 VTK / VTP…」加载 legacy VTK 的 `POLYDATA` 或 XML PolyData。三维视图支持左键旋转、中键平移和滚轮缩放。
+
+在 `net8.0-windows` 工程中设置 `UseWPF=true`、`PlatformTarget=x64`，运行 `dotnet add package PclCSharp.Wpf --prerelease`。NuGet 会自动引入 Algorithms、PointCloud 和原生运行时。使用源码时，引用 `src/managed/PclCSharp.Wpf/PclCSharp.Wpf.csproj`，将同一次构建的两个原生包装 DLL 和 `depend/x64` 下的依赖复制到应用输出目录。
+
+```xml
+<Grid xmlns:pcl="clr-namespace:PclCSharp.Wpf;assembly=PclCSharp.Wpf">
+    <pcl:VtkView x:Name="Viewport" RenderMode="Offscreen" />
+    <TextBlock Text="点云视图" Foreground="White" IsHitTestVisible="False"
+               HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12" />
+</Grid>
+```
+
+在控件加载后的 UI 线程调用以下方法。每次显示会替换场景并重置相机，调用结束后可以释放输入对象。
+
+```csharp
+Viewport.ShowPointCloud(cloud);
+using var image = RangeImage.FromPointCloud(cloud);
+Viewport.ShowRangeImage(image);  // 近处亮，远处暗，无效像素为黑色
+Viewport.LoadPolyData("surface.vtp");
+Viewport.ResetCamera();
+Viewport.Clear();
+```
+
+| RenderMode | 适用场景 |
+| --- | --- |
+| `Native`（控件默认） | 通过 `HwndHost` 显示原生 OpenGL 子窗口，避免每帧像素回读。WPF 工具栏应放在视口外。 |
+| `Offscreen`（示例默认） | VTK 离屏渲染后写入复用的 `WriteableBitmap`。支持 WPF 覆盖层、裁剪、透明度和 `RenderTargetBitmap` 截图。高分辨率交互时需要承担像素回读开销。 |
+
+运行中修改 `Viewport.RenderMode` 会保留场景、图层和相机。示例中勾选「离屏渲染」，可在视口右上角开启「点选 / 框选」，单击查询点坐标，拖动统计框内点数。关闭选取模式可恢复相机操作。运行体素下采样后，点击「VTK 输入」并勾选「叠加输出点云」，即可在原始点云上查看橙色结果。
+
+两种模式共用以下 API。主几何体的图层编号为 0，正整数编号用于附加点云。相同编号再次写入会替换该层。深度图单独显示，选点和框选适用于三维几何体。
+
+```csharp
+Viewport.ShowPointCloud(cloud);
+Viewport.SetPointCloudLayer(1, filtered, System.Windows.Media.Colors.Orange);
+Viewport.SetLayerVisibility(1, false);
+Viewport.SetLayerVisibility(1, true);
+
+// 坐标以控件左上角为原点，使用 WPF 逻辑单位。
+var hit = Viewport.PickPoint(new System.Windows.Point(100, 80), radius: 6);
+var points = Viewport.SelectPoints(new System.Windows.Rect(50, 30, 200, 120));
+Viewport.RemoveLayer(1);
+```
+
+`VtkPoint` 包含 `Layer`、原始点索引 `Index` 和三维坐标 `X/Y/Z`。点选按屏幕距离取最近点，距离相同时取靠近相机的点。框选包含可见图层中投影落入框内的所有点，包括被遮挡的点。对各层分别使用索引。窗口关闭时控件自动释放。提前移除并弃用控件时，在 UI 线程调用 `Dispose()`。
+
+### GPU 共享纹理验证
+
+在 RTX 4060 Laptop GPU 上，独立探针通过 `WGL_NV_DX_interop` 注册 D3D9Ex 渲染目标，在 VTK 的 OpenGL 上下文中写入测试色，再由 WPF `D3DImage` 显示。探针在关闭前显式解绑并释放共享资源。此验证覆盖了单块 128×128 测试表面。控件的离屏模式仍使用 `WriteableBitmap`，将完整 VTK 帧接入共享纹理还需要处理窗口缩放、前缓冲丢失、多显卡切换和驱动兼容性。
 
 ## PCL 版本
 

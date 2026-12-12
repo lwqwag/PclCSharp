@@ -1,4 +1,7 @@
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using PclCSharp.Wpf;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
 using HelixToolkit.Wpf;
@@ -24,6 +27,7 @@ public partial class MainWindow : Window
     // ─── Working point clouds ────────────────────────────────────────────────
     private PointCloudXYZ _inputCloud = new();
     private PointCloudXYZ _outputCloud = new();
+    private PointXYZ[] _pointBuffer = [];
 
     // Cached plane coefficients from the last fitPlane call (a,b,c,d)
     private float[] _planeNormal = new float[4];
@@ -32,6 +36,163 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Closed += (_, _) => VtkViewport.Dispose();
+    }
+
+    private void ShowComparison(object sender, RoutedEventArgs e) => DisplayComparison();
+
+    private void DisplayComparison()
+    {
+        Overlay.Visibility = Visibility.Collapsed;
+        SelectionCanvas.Visibility = Visibility.Collapsed;
+        VtkViewport.Visibility = Visibility.Collapsed;
+        Comparison.Visibility = Visibility.Visible;
+    }
+
+    private void ShowVtk(Action render, string label, bool isInput = false, bool isDepth = false)
+    {
+        try
+        {
+            VtkViewport.Visibility = Visibility.Visible;
+            Comparison.Visibility = Visibility.Collapsed;
+            VtkViewport.UpdateLayout();
+            render();
+            OutputLayer.IsChecked = false;
+            OutputLayer.Visibility = isInput && _outputCloud.Size > 0 ? Visibility.Visible : Visibility.Collapsed;
+            SelectionMode.Visibility = isDepth ? Visibility.Collapsed : Visibility.Visible;
+            UpdateOverlay();
+            SetStatus(label);
+        }
+        catch (Exception ex)
+        {
+            DisplayComparison();
+            MessageBox.Show(this, ex.Message, "VTK", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private Point? _selectionStart;
+
+    private void ChangeRenderMode(object sender, RoutedEventArgs e)
+    {
+        VtkViewport.RenderMode = OffscreenMode.IsChecked == true ? VtkRenderMode.Offscreen : VtkRenderMode.Native;
+        UpdateOverlay();
+    }
+
+    private void UpdateOverlay()
+    {
+        SelectionMode.IsChecked = false;
+        SelectionCanvas.Visibility = Visibility.Collapsed;
+        Overlay.Visibility = VtkViewport.IsVisible && VtkViewport.RenderMode == VtkRenderMode.Offscreen
+            ? Visibility.Visible : Visibility.Collapsed;
+        SelectionInfo.Text = SelectionMode.Visibility == Visibility.Collapsed
+            ? "中键平移 · 滚轮缩放" : "左键旋转 · 中键平移 · 滚轮缩放";
+    }
+
+    private void ToggleOutputLayer(object sender, RoutedEventArgs e)
+    {
+        bool visible = OutputLayer.IsChecked == true;
+        if (VtkViewport.SetLayerVisibility(1, visible) || !visible) return;
+        try
+        {
+            VtkViewport.SetPointCloudLayer(1, _outputCloud, Colors.Orange);
+        }
+        catch (InvalidOperationException ex)
+        {
+            OutputLayer.IsChecked = false;
+            SetStatus(ex.Message);
+        }
+    }
+
+    private void ToggleSelection(object sender, RoutedEventArgs e)
+    {
+        bool active = SelectionMode.IsChecked == true;
+        SelectionCanvas.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        SelectionInfo.Text = active ? "单击选点，拖动框选" : "左键旋转 · 中键平移 · 滚轮缩放";
+    }
+
+    private void BeginSelection(object sender, MouseButtonEventArgs e)
+    {
+        if (SelectionCanvas.CaptureMouse())
+            _selectionStart = e.GetPosition(SelectionCanvas);
+    }
+
+    private void DragSelection(object sender, MouseEventArgs e)
+    {
+        if (_selectionStart is not Point start) return;
+        var bounds = new Rect(start, e.GetPosition(SelectionCanvas));
+        Canvas.SetLeft(SelectionBox, bounds.Left);
+        Canvas.SetTop(SelectionBox, bounds.Top);
+        SelectionBox.Width = bounds.Width;
+        SelectionBox.Height = bounds.Height;
+        SelectionBox.Visibility = Visibility.Visible;
+    }
+
+    private void FinishSelection(object sender, MouseButtonEventArgs e)
+    {
+        if (_selectionStart is not Point start) return;
+        var end = e.GetPosition(SelectionCanvas);
+        SelectionCanvas.ReleaseMouseCapture();
+        if ((end - start).Length < 4)
+        {
+            var hit = VtkViewport.PickPoint(end);
+            SelectionInfo.Text = hit is VtkPoint p
+                ? $"图层 {p.Layer} · 点 {p.Index}\n({p.X:G5}, {p.Y:G5}, {p.Z:G5})" : "未选中点";
+        }
+        else
+        {
+            var points = VtkViewport.SelectPoints(new Rect(start, end));
+            SelectionInfo.Text = $"框选 {points.Length:N0} 个点";
+        }
+    }
+
+    private void CancelSelection(object sender, MouseEventArgs e)
+    {
+        _selectionStart = null;
+        SelectionBox.Visibility = Visibility.Collapsed;
+    }
+
+    private void ShowVtkInput(object sender, RoutedEventArgs e)
+    {
+        if (EnsureInputCloud())
+            ShowVtk(() => VtkViewport.ShowPointCloud(_inputCloud), $"VTK 输入 · {_inputCloud.Size:N0} 点", isInput: true);
+    }
+
+    private void ShowVtkOutput(object sender, RoutedEventArgs e)
+    {
+        if (_outputCloud.Size == 0)
+        {
+            SetStatus("请先运行算法生成输出点云");
+            return;
+        }
+        ShowVtk(() => VtkViewport.ShowPointCloud(_outputCloud), $"VTK 输出 · {_outputCloud.Size:N0} 点");
+    }
+
+    private void ShowVtkRange(object sender, RoutedEventArgs e)
+    {
+        if (!EnsureInputCloud()) return;
+        ShowVtk(() =>
+        {
+            using var image = RangeImage.FromPointCloud(_inputCloud);
+            VtkViewport.ShowRangeImage(image);
+        }, "深度图 · 近处亮，远处暗，无效像素为黑色", isDepth: true);
+    }
+
+    private void OpenVtkFile(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog { Filter = "VTK PolyData|*.vtk;*.vtp" };
+        if (dialog.ShowDialog(this) == true)
+            ShowVtk(() => VtkViewport.LoadPolyData(dialog.FileName), dialog.SafeFileName);
+    }
+
+    private void ResetView(object sender, RoutedEventArgs e)
+    {
+        if (VtkViewport.IsVisible)
+            VtkViewport.ResetCamera();
+        else
+        {
+            InputViewport.ZoomExtents();
+            OutputViewport.ZoomExtents();
+        }
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -48,25 +209,28 @@ public partial class MainWindow : Window
             viewport.Children.RemoveAt(i);
     }
 
-    /// <summary>
-    /// Convert a PointCloudXYZ into a Media3D Point3DCollection.
-    /// </summary>
-    private static Point3DCollection ToPoint3DCollection(PointCloudXYZ cloud)
+    // UI thread only. The next ReadPoints call reuses this storage.
+    private ReadOnlySpan<PointXYZ> ReadPoints(PointCloudXYZ cloud)
     {
-        var pts = new Point3DCollection(cloud.Size);
-        for (int i = 0; i < cloud.Size; i++)
-            pts.Add(new Point3D(cloud.GetX(i), cloud.GetY(i), cloud.GetZ(i)));
-        return pts;
+        int count = cloud.Size;
+        if (_pointBuffer.Length < count) _pointBuffer = new PointXYZ[count];
+        return _pointBuffer.AsSpan(0, cloud.CopyTo(_pointBuffer));
     }
+
+    private static Point3D ToPoint3D(PointXYZ p) => new(p.X, p.Y, p.Z);
 
     /// <summary>
     /// Display a point cloud in a HelixViewport3D using one or more PointsVisual3D.
     /// Points are coloured by Z value (blue→cyan→green→yellow→red rainbow).
     /// </summary>
-    private static void ShowCloud(HelixViewport3D viewport, PointCloudXYZ cloud,
+    private ReadOnlySpan<PointXYZ> ShowCloud(HelixViewport3D viewport, PointCloudXYZ cloud,
                                    int highlightMin = -1, int highlightMax = -1)
     {
+        DisplayComparison();
         ClearViewportChildren(viewport);
+
+        var points = ReadPoints(cloud);
+        if (points.IsEmpty) return points;
 
         // Find Z range
         var minmax = new double[6];
@@ -81,11 +245,11 @@ public partial class MainWindow : Window
         var buckets = new List<Point3D>[Bands];
         for (int b = 0; b < Bands; b++) buckets[b] = [];
 
-        for (int i = 0; i < cloud.Size; i++)
+        foreach (var point in points)
         {
-            double t = (cloud.GetZ(i) - zMin) / zRange;      // 0..1
+            double t = (point.Z - zMin) / zRange;      // 0..1
             int band = Math.Clamp((int)(t * Bands), 0, Bands - 1);
-            buckets[band].Add(new Point3D(cloud.GetX(i), cloud.GetY(i), cloud.GetZ(i)));
+            buckets[band].Add(ToPoint3D(point));
         }
 
         // Rainbow colours per band: blue→indigo→cyan→green→yellow→red
@@ -112,10 +276,9 @@ public partial class MainWindow : Window
         }
 
         // Highlight min / max points if indices given
-        if (highlightMin >= 0 && highlightMin < cloud.Size)
+        if (highlightMin >= 0 && highlightMin < points.Length)
         {
-            var pt = new Point3D(cloud.GetX(highlightMin), cloud.GetY(highlightMin),
-                                  cloud.GetZ(highlightMin));
+            var pt = ToPoint3D(points[highlightMin]);
             viewport.Children.Add(new PointsVisual3D
             {
                 Color = Colors.Cyan,
@@ -123,10 +286,9 @@ public partial class MainWindow : Window
                 Points = new Point3DCollection([pt])
             });
         }
-        if (highlightMax >= 0 && highlightMax < cloud.Size)
+        if (highlightMax >= 0 && highlightMax < points.Length)
         {
-            var pt = new Point3D(cloud.GetX(highlightMax), cloud.GetY(highlightMax),
-                                  cloud.GetZ(highlightMax));
+            var pt = ToPoint3D(points[highlightMax]);
             viewport.Children.Add(new PointsVisual3D
             {
                 Color = Colors.Magenta,
@@ -136,15 +298,17 @@ public partial class MainWindow : Window
         }
 
         viewport.ZoomExtents();
+        return points;
     }
 
     /// <summary>
     /// Display multiple clusters with distinct colours (for segmentation results).
     /// <paramref name="clusterClouds"/> is a list of per-cluster PointCloudXYZ objects.
     /// </summary>
-    private static void ShowClusters(HelixViewport3D viewport,
+    private void ShowClusters(HelixViewport3D viewport,
                                       IReadOnlyList<PointCloudXYZ> clusterClouds)
     {
+        DisplayComparison();
         ClearViewportChildren(viewport);
 
         Color[] palette =
@@ -156,9 +320,10 @@ public partial class MainWindow : Window
 
         for (int c = 0; c < clusterClouds.Count; c++)
         {
-            var cloud = clusterClouds[c];
-            if (cloud.Size == 0) continue;
-            var pts = ToPoint3DCollection(cloud);
+            var points = ReadPoints(clusterClouds[c]);
+            if (points.IsEmpty) continue;
+            var pts = new Point3DCollection(points.Length);
+            foreach (var point in points) pts.Add(ToPoint3D(point));
             viewport.Children.Add(new PointsVisual3D
             {
                 Color = palette[c % palette.Length],
@@ -200,12 +365,12 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// Generate a synthetic point cloud (disk + random noise outliers)
-    /// so the demo is usable without any external file or native DLL.
+    /// so the demo is usable without an external file.
     /// </summary>
     private static PointCloudXYZ GenerateSyntheticCloud(int planePoints = 6_000,
                                                           int noisePoints = 200)
     {
-        var cloud = new PointCloudXYZ();
+        var points = new PointXYZ[planePoints + noisePoints];
         var rng = new Random(42);
 
         // Disk in the XY plane with z ≈ 0 + small noise
@@ -216,7 +381,7 @@ public partial class MainWindow : Window
             double x = r * Math.Cos(angle);
             double y = r * Math.Sin(angle);
             double z = (rng.NextDouble() - 0.5) * 0.05;   // thin disk
-            cloud.Push(x, y, z);
+            points[i] = new PointXYZ((float)x, (float)y, (float)z);
         }
 
         // Random outliers scattered above/below
@@ -225,9 +390,11 @@ public partial class MainWindow : Window
             double x = (rng.NextDouble() - 0.5) * 6;
             double y = (rng.NextDouble() - 0.5) * 6;
             double z = (rng.NextDouble() > 0.5 ? 1 : -1) * (0.5 + rng.NextDouble() * 1.5);
-            cloud.Push(x, y, z);
+            points[planePoints + i] = new PointXYZ((float)x, (float)y, (float)z);
         }
 
+        var cloud = new PointCloudXYZ();
+        cloud.AddRange(points);
         return cloud;
     }
 
@@ -245,7 +412,8 @@ public partial class MainWindow : Window
         const double startRadius = 4.0;
         const double radiusStep = 4.0;
 
-        var cloud = new PointCloudXYZ();
+        var points = new PointXYZ[((angleEnd - angleStart + angleStep - 1) / angleStep) * pointsPerRay];
+        int count = 0;
         var rng = new Random(42);
 
         for (int theta = angleStart; theta < angleEnd; theta += angleStep)
@@ -266,11 +434,13 @@ public partial class MainWindow : Window
                 else if (theta > 40 && theta < 90)
                     z = rng.NextDouble() * 10.0 + 30.0;   // [30, 40]
 
-                cloud.Push(x, y, z);
+                points[count++] = new PointXYZ((float)x, (float)y, (float)z);
                 radius += radiusStep;
             }
         }
 
+        var cloud = new PointCloudXYZ();
+        cloud.AddRange(points);
         return cloud;
     }
 
@@ -491,20 +661,21 @@ public partial class MainWindow : Window
     private void RunSegmentation(string name, Action<PointCloudXYZ, PointIndices> segment)
     {
         if (!EnsureInputCloud()) return;
+        var clusters = new List<PointCloudXYZ>();
         try
         {
-            var indices = new PointIndices();
+            using var indices = new PointIndices();
             segment(_inputCloud, indices);
 
             // Build per-cluster PointCloudXYZ objects
-            var clusters = new List<PointCloudXYZ>();
-            for (int i = 0; i < indices.Size; i++)
+            int clusterCount = indices.Size;
+            for (int i = 0; i < clusterCount; i++)
             {
                 var cluster = new PointCloudXYZ();
+                clusters.Add(cluster);
                 Util.copyPcBaseOnIndice(_inputCloud.PointCloudXYZPointer,
                                         indices.GetPointIndice(i),
                                         cluster.PointCloudXYZPointer);
-                clusters.Add(cluster);
             }
 
             ShowClusters(OutputViewport, clusters);
@@ -518,13 +689,13 @@ public partial class MainWindow : Window
             // Copy the largest cluster into _outputCloud for downstream use
             int maxIdx = 0, maxSize = 0;
             for (int i = 0; i < clusters.Count; i++)
-                if (clusters[i].Size > maxSize) { maxSize = clusters[i].Size; maxIdx = i; }
+            {
+                int size = clusters[i].Size;
+                if (size > maxSize) { maxSize = size; maxIdx = i; }
+            }
 
             _outputCloud.Clear();
-            for (int i = 0; i < clusters[maxIdx].Size; i++)
-                _outputCloud.Push(clusters[maxIdx].GetX(i),
-                                   clusters[maxIdx].GetY(i),
-                                   clusters[maxIdx].GetZ(i));
+            _outputCloud.AddRange(ReadPoints(clusters[maxIdx]));
 
             UpdateInfo();
             SetStatus($"{name} 完成 – 找到 {clusters.Count} 个簇，最大簇 {maxSize:N0} 点");
@@ -533,6 +704,10 @@ public partial class MainWindow : Window
         {
             MessageBox.Show($"{name} 失败：{ex.Message}", "错误",
                             MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            foreach (var cluster in clusters) cluster.Dispose();
         }
     }
 
@@ -608,9 +783,10 @@ public partial class MainWindow : Window
             return false;
         }
 
-        qx = _inputCloud.GetX(queryIndex);
-        qy = _inputCloud.GetY(queryIndex);
-        qz = _inputCloud.GetZ(queryIndex);
+        var query = _inputCloud[queryIndex];
+        qx = query.X;
+        qy = query.Y;
+        qz = query.Z;
         return true;
     }
 
@@ -638,14 +814,12 @@ public partial class MainWindow : Window
         int hitCount)
     {
         // 先显示整云，保持和其它算子一致的观察体验
-        ShowCloud(OutputViewport, _inputCloud);
+        var points = ShowCloud(OutputViewport, _inputCloud);
 
-        if (queryIndex < 0 || queryIndex >= _inputCloud.Size) return;
+        if (queryIndex < 0 || queryIndex >= points.Length) return;
 
         // 高亮查询点（白色）
-        var queryPt = new Point3D(_inputCloud.GetX(queryIndex),
-                                  _inputCloud.GetY(queryIndex),
-                                  _inputCloud.GetZ(queryIndex));
+        var queryPt = ToPoint3D(points[queryIndex]);
         OutputViewport.Children.Add(new PointsVisual3D
         {
             Color = Colors.White,
@@ -661,10 +835,8 @@ public partial class MainWindow : Window
         for (int i = 0; i < max; i++)
         {
             int idx = hitIndices[i];
-            if (idx < 0 || idx >= _inputCloud.Size) continue;
-            pts.Add(new Point3D(_inputCloud.GetX(idx),
-                                _inputCloud.GetY(idx),
-                                _inputCloud.GetZ(idx)));
+            if (idx < 0 || idx >= points.Length) continue;
+            pts.Add(ToPoint3D(points[idx]));
         }
 
         if (pts.Count > 0)

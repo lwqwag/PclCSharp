@@ -71,15 +71,32 @@ namespace PointCloudSharp
             get { return CountPointCloud(Handle); }
         }
 
+        private PointBuffer<Normal> Points => new PointBuffer<Normal>(_handle);
+
+        public Normal this[int index]
+        {
+            get => Points.Read(index);
+            set => Points.Write(index, value);
+        }
+
+        public void Add(Normal point) => Points.Add(point);
+        public void AddRange(Normal[] points) => Points.AddRange(points);
+        public Normal[] ToArray() => Points.ToArray(Size);
+        public int CopyTo(Normal[] destination) => Points.CopyTo(destination);
+
+#if NET8_0_OR_GREATER
+        public void AddRange(ReadOnlySpan<Normal> points) => Points.AddRange(points);
+        public int CopyTo(Span<Normal> destination) => Points.CopyTo(destination);
+#endif
+
         public void GetPointValues(
             int index, out double normalX, out double normalY, out double normalZ, out double curvature)
         {
-            var values = new double[4];
-            GetPoint(Handle, index, values);
-            normalX = values[0];
-            normalY = values[1];
-            normalZ = values[2];
-            curvature = values[3];
+            var point = Points.Read(index, allowMissing: true);
+            normalX = point.NormalX;
+            normalY = point.NormalY;
+            normalZ = point.NormalZ;
+            curvature = point.Curvature;
         }
 
         public void SetPointValues(

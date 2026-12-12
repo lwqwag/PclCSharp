@@ -54,7 +54,7 @@
 
 CI 使用自定义 triplet `x64-windows-release`（定义在 `tools/vcpkg/triplets/x64-windows-release.cmake`），只编译依赖的 Release 版本，跳过 Debug。VTK 的 Debug 构建既慢又在 GitHub runner 上不稳定，因此 CI 不再构建它。
 
-PCL 的 `visualization` feature 会启用 `pcl_visualization` 和 VTK OpenGL/Rendering 模块，用于 `RangeImageVisualizer`。它显著增加 VTK 构建时间和运行时 DLL 体积；CI 缓存键也已包含 `pcl-visualization`，避免复用不含该 feature 的旧缓存。
+PCL 的 `visualization` feature 会启用 `pcl_visualization` 和 VTK OpenGL/Rendering 模块，供 `PCLVisualizer`、`CloudViewer`、`PCLPlotter`、`RangeImageVisualizer` 及 WPF `VtkView` 使用。它显著增加 VTK 构建时间和运行时 DLL 体积。CI 缓存键包含 `pcl-visualization`，避免复用不含该 feature 的旧缓存。
 
 本地没有安装 `pcl_visualization` 时，可以显式关闭该层：
 

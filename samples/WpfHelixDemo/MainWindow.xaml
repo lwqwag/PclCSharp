@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:helix="http://helix-toolkit.org/wpf"
+        xmlns:vtk="clr-namespace:PclCSharp.Wpf;assembly=PclCSharp.Wpf"
         Title="PclCSharp WPF HelixToolkit Demo" Height="720" Width="1280"
         Background="#1E1E2E">
 
@@ -475,44 +476,82 @@
         <!-- ============================================================
              RIGHT PANEL – two HelixViewport3D (before / after)
              ============================================================ -->
-        <Grid Grid.Column="1">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
-            </Grid.RowDefinitions>
+        <DockPanel Grid.Column="1">
+            <WrapPanel DockPanel.Dock="Top" Background="#181825" Margin="6,0">
+                <WrapPanel.Resources>
+                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                        <Setter Property="MinWidth" Value="0"/>
+                        <Setter Property="Margin" Value="2,4"/>
+                    </Style>
+                </WrapPanel.Resources>
+                <Button Content="双视图" Click="ShowComparison"/>
+                <Button Content="VTK 输入" Click="ShowVtkInput"/>
+                <Button Content="VTK 输出" Click="ShowVtkOutput"/>
+                <Button Content="输入深度图" Click="ShowVtkRange"/>
+                <Button Content="打开 VTK / VTP…" Click="OpenVtkFile"/>
+                <Button Content="重置视角" Click="ResetView"/>
+                <CheckBox x:Name="OffscreenMode" Content="离屏渲染" IsChecked="True"
+                          Click="ChangeRenderMode" Foreground="#CDD6F4" Margin="10,0" VerticalAlignment="Center"/>
+            </WrapPanel>
+            <Grid>
+                <vtk:VtkView x:Name="VtkViewport" RenderMode="Offscreen" Visibility="Collapsed"/>
+                <Canvas x:Name="SelectionCanvas" Background="Transparent" Visibility="Collapsed"
+                        Cursor="Cross" MouseLeftButtonDown="BeginSelection" MouseMove="DragSelection"
+                        MouseLeftButtonUp="FinishSelection" LostMouseCapture="CancelSelection">
+                    <Rectangle x:Name="SelectionBox" Stroke="#89DCEB" Fill="#3589DCEB" Visibility="Collapsed"/>
+                </Canvas>
+                <Border x:Name="Overlay" HorizontalAlignment="Right" VerticalAlignment="Top"
+                        Visibility="Collapsed" Margin="12" Padding="10,6" CornerRadius="6" Background="#DD242438">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <ToggleButton x:Name="SelectionMode" Content="点选 / 框选" Padding="8,4" Click="ToggleSelection"/>
+                            <Button Content="重置视角" MinWidth="0" Margin="6,0,0,0" Click="ResetView"/>
+                        </StackPanel>
+                        <CheckBox x:Name="OutputLayer" Click="ToggleOutputLayer" Margin="0,6,0,0"
+                                  Foreground="#FFB458" Content="叠加输出点云" Visibility="Collapsed"/>
+                        <TextBlock x:Name="SelectionInfo" Margin="0,6,0,0" Text="左键旋转 · 中键平移 · 滚轮缩放"/>
+                    </StackPanel>
+                </Border>
+                <Grid x:Name="Comparison">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
 
-            <!-- Input viewport label -->
-            <Border Grid.Row="0" Background="#313244" Padding="8,4">
-                <TextBlock Text="输入点云 (Input)"
-                           Foreground="#89DCEB" FontWeight="SemiBold"/>
-            </Border>
+                    <!-- Input viewport label -->
+                    <Border Grid.Row="0" Background="#313244" Padding="8,4">
+                        <TextBlock Text="输入点云 (Input)"
+                                   Foreground="#89DCEB" FontWeight="SemiBold"/>
+                    </Border>
 
-            <!-- Input 3D viewport -->
-            <helix:HelixViewport3D x:Name="InputViewport" Grid.Row="1"
-                                   Background="#11111B"
-                                   ShowFrameRate="False"
-                                   ZoomExtentsWhenLoaded="True"
-                                   ShowCoordinateSystem="True">
-                <helix:DefaultLights/>
-            </helix:HelixViewport3D>
+                    <!-- Input 3D viewport -->
+                    <helix:HelixViewport3D x:Name="InputViewport" Grid.Row="1"
+                                           Background="#11111B"
+                                           ShowFrameRate="False"
+                                           ZoomExtentsWhenLoaded="True"
+                                           ShowCoordinateSystem="True">
+                        <helix:DefaultLights/>
+                    </helix:HelixViewport3D>
 
-            <!-- Output viewport label -->
-            <Border Grid.Row="2" Background="#313244" Padding="8,4">
-                <TextBlock Text="输出点云 (Output)"
-                           Foreground="#A6E3A1" FontWeight="SemiBold"/>
-            </Border>
+                    <!-- Output viewport label -->
+                    <Border Grid.Row="2" Background="#313244" Padding="8,4">
+                        <TextBlock Text="输出点云 (Output)"
+                                   Foreground="#A6E3A1" FontWeight="SemiBold"/>
+                    </Border>
 
-            <!-- Output 3D viewport -->
-            <helix:HelixViewport3D x:Name="OutputViewport" Grid.Row="3"
-                                   Background="#11111B"
-                                   ShowFrameRate="False"
-                                   ZoomExtentsWhenLoaded="True"
-                                   ShowCoordinateSystem="True">
-                <helix:DefaultLights/>
-            </helix:HelixViewport3D>
+                    <!-- Output 3D viewport -->
+                    <helix:HelixViewport3D x:Name="OutputViewport" Grid.Row="3"
+                                           Background="#11111B"
+                                           ShowFrameRate="False"
+                                           ZoomExtentsWhenLoaded="True"
+                                           ShowCoordinateSystem="True">
+                        <helix:DefaultLights/>
+                    </helix:HelixViewport3D>
 
-        </Grid>
+                </Grid>
+            </Grid>
+        </DockPanel>
     </Grid>
 </Window>

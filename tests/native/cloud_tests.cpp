@@ -955,12 +955,13 @@ namespace
 
         if (keypointCount > 0)
         {
-            std::vector<float> descriptors(static_cast<std::size_t>(keypointCount) * 42);
+            const int capacity = -narfDescriptors(image, keypoints.data(), keypointCount, 0.5, 1, nullptr, 0);
+            require(capacity >= 0 && capacity % 42 == 0, "Invalid NARF descriptor buffer size");
+            std::vector<float> descriptors(capacity);
             const int descriptorCount = narfDescriptors(
                 image, keypoints.data(), keypointCount, 0.5, 1,
                 descriptors.data(), static_cast<int>(descriptors.size()));
-            require(descriptorCount >= 0, "NARF descriptor computation failed");
-            require(descriptorCount <= keypointCount, "NARF descriptor count is invalid");
+            require(descriptorCount == capacity / 42, "NARF descriptor count does not match buffer size");
         }
 
         rangeImageDestroy(image);
