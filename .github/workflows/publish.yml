@@ -235,6 +235,10 @@ jobs:
       shell: pwsh
       run: ./tests/PointBufferSmoke/run.ps1
 
+    - name: Test managed algorithms on .NET Framework 4.8 and .NET 8
+      shell: pwsh
+      run: ./tests/AlgorithmSmoke/run.ps1
+
     - name: Collect runtime license notices
       shell: pwsh
       run: |

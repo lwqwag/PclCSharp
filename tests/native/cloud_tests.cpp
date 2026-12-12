@@ -107,6 +107,18 @@ namespace
         require(output.size() == 3 && output[0].x == 0 && output[1].x == 2 && output[2].x == 3, "Unexpected complement");
         require(cloudExtractIndices(&input, &input, selected, 2, 0) == 0, "In-place extraction failed");
         require(input.size() == 2 && input[0].x == 4 && input[1].x == 1, "In-place extraction damaged input before copying");
+
+        pcl::PointCloud<pcl::Normal> normals;
+        normals.emplace_back(4, 0, 1, 0);
+        normals.emplace_back(1, 0, 1, 0);
+        const int order[] = {1, 0};
+        require(cloudExtractIndices(&input, &input, order, 2, 0) == 0 &&
+                cloudExtractNormalIndices(&normals, &normals, order, 2, 0) == 0 &&
+                input[0].x == 1 && normals[0].normal_x == 1 && normals[1].normal_x == 4,
+                "Full permutation must keep normals aligned");
+        const int outside = 2;
+        require(cloudExtractNormalIndices(&normals, &normals, &outside, 1, 0) == invalid_argument &&
+                normals.size() == 2, "Out-of-range normal index modified output");
     }
 
     void planeProjection()
@@ -160,6 +172,53 @@ namespace
                 return point.x == keypoint.x && point.y == keypoint.y && point.z == keypoint.z;
             }), "ISS returned a point outside the source cloud");
         }
+    }
+
+    void normalConsensus()
+    {
+        using Normals = pcl::PointCloud<pcl::Normal>;
+        Cloud input;
+        for (int x = -20; x <= 20; ++x)
+            for (int y = -20; y <= 20; ++y)
+                input.emplace_back(x * .04f, y * .04f, .1f + .0003f * std::sin(x + y));
+        const int planeSize = static_cast<int>(input.size());
+        for (int j = 0; j < 24; ++j)
+            for (int i = 0; i < 48; ++i)
+            {
+                const float angle = i * 6.2831853f / 48;
+                const float r = .2f + .0004f * std::sin(i + j);
+                input.emplace_back(.1f + r * std::cos(angle), r * std::sin(angle), .25f + j * .025f);
+            }
+        for (int i = 0; i < 15; ++i) input.emplace_back(.7f, .6f + .02f * i, .8f + .01f * (i % 3));
+        Normals normals;
+        require(cloudEstimateNormalsKSearch(&input, 2, &normals) == invalid_argument, "Invalid k");
+        require(cloudEstimateNormalsKSearch(&input, 12, &normals) == 0 && normals.size() == input.size(),
+                "K-neighbor normal estimation failed");
+        std::vector<int> indices(input.size());
+        float values[7]{};
+        const int count = cloudFitModelFromNormals(&input, &normals, 3, .01, 200, .05, 0, 1, 0,
+            values, 4, indices.data(), static_cast<int>(indices.size()));
+        require(count == planeSize && near(std::abs(values[2]), 1, .005), "Incorrect normal plane");
+        Cloud rest;
+        Normals remaining;
+        require(cloudExtractIndices(&input, &rest, indices.data(), count, 1) == 0 &&
+                cloudExtractNormalIndices(&normals, &remaining, indices.data(), count, 1) == 0 &&
+                rest.size() == remaining.size() && rest.size() == 48 * 24 + 15,
+                "Plane removal broke normal alignment");
+        const auto fit = [&](const Normals& n, double minRadius, double maxRadius) {
+            return cloudFitModelFromNormals(&rest, &n, 4, .012, 500, .04, minRadius, maxRadius,
+                1, values, 7, indices.data(), static_cast<int>(rest.size()));
+        };
+        require(fit(normals, .15, .25) == invalid_argument, "Accepted unpaired normals");
+        require(fit(remaining, .25, .15) == invalid_argument, "Accepted inverted radius range");
+        const int cylinder = fit(remaining, .15, .25);
+        require(cylinder >= 1050 && cylinder <= 48 * 24 && near(values[6], .2, .004) &&
+                near(std::abs(values[5]), 1, .005), "Incorrect cylinder fit");
+        for (int i = 0; i < cylinder; ++i)
+            require(indices[i] >= 0 && indices[i] < 48 * 24, "Cylinder contains outliers");
+        rest.resize(1);
+        remaining.resize(1);
+        require(fit(remaining, .15, .25) == 0, "Insufficient points should yield no fit");
     }
 
     void consensus()
@@ -381,6 +440,114 @@ namespace
         require(near(output[0].x, first[0].x), "Concatenate order mismatch");
         require(near(output[first.size()].x, second[0].x), "Concatenate second half mismatch");
         require(cloudConcatenate(nullptr, &second, &output) == invalid_argument, "Expected a null input to be rejected");
+    }
+
+    void roundModels()
+    {
+        Cloud xy, tilted, cone;
+        pcl::PointCloud<pcl::Normal> normals;
+        constexpr double angle = 0.4;
+        for (int i = 0; i < 96; ++i)
+        {
+            const double theta = 6.283185307179586 * i / 96;
+            const float x = static_cast<float>(std::cos(theta)), y = static_cast<float>(std::sin(theta));
+            xy.emplace_back(2 + x, -1 + y, float(i));
+            tilted.emplace_back(x, 0.8f * y, 1 + 0.6f * y);
+            const float h = 1 + (i % 4) * .25f;
+            const float r = h * static_cast<float>(std::tan(angle));
+            cone.emplace_back(r * x, r * y, h);
+            const float c = static_cast<float>(std::cos(angle));
+            normals.emplace_back(c * x, c * y, -static_cast<float>(std::sin(angle)));
+        }
+        xy.emplace_back(10, 10, 0);
+        tilted.emplace_back(10, 10, 10);
+        float coeff[7]{};
+        int ids[97]{};
+        auto circle = [&](Cloud& cloud, int model, double lo, double hi) {
+            return cloudFitConsensusModelWithLimits(&cloud, model, .005, 200, lo, hi, 1,
+                coeff, model == 5 ? 3 : 7, ids, int(cloud.size()));
+        };
+        require(circle(xy, 5, .9, 1.1) == 96 && std::abs(coeff[0] - 2) < .001 &&
+                std::abs(coeff[1] + 1) < .001 && std::abs(coeff[2] - 1) < .001, "XY projection or radius");
+        require(circle(tilted, 6, .9, 1.1) == 96 && std::abs(coeff[2] - 1) < .001 &&
+                std::abs(coeff[3] - 1) < .001 && std::abs(std::abs(coeff[6]) - .8) < .001, "Tilted circle");
+        require(circle(xy, 5, 2, 1) == invalid_argument, "Reversed radii");
+        xy.resize(96);
+        require(circle(xy, 5, 0, .1) == 0, "Radius restriction");
+        Cloud line;
+        for (int i = 0; i < 6; ++i) line.emplace_back(float(i), 0, 0);
+        require(circle(line, 6, 0, 10) == 0, "Collinear circle");
+        auto fit = [&](double lo, double hi) {
+            return cloudFitModelFromNormals(&cone, &normals, 7, .01, 300, .05, lo, hi, 1, coeff, 7, ids, 96);
+        };
+        require(fit(.3, .5) == 96 && std::abs(coeff[6] - angle) < .001 &&
+                std::abs(coeff[2]) < .001 && std::abs(coeff[5]) > .99, "Cone half-angle or axis");
+        require(fit(.7, .9) == 0 && fit(.1, 2) == invalid_argument, "Cone angle limits");
+    }
+
+    void subsetSearch()
+    {
+        Cloud cloud;
+        for (float x : {0.f, 3.f, 1.f, 8.f, 2.f, 1.f}) cloud.emplace_back(x, 0, 0);
+        int rows[] = {4, 2, 5, 1, 4};
+        std::unique_ptr<void, decltype(&kdTreeIndexDestroy)> kd(kdTreeIndexCreateSubset(&cloud, rows, 5), kdTreeIndexDestroy);
+        std::unique_ptr<void, decltype(&octreeIndexDestroy)> oct(octreeIndexCreateSubset(&cloud, .5f, rows, 5), octreeIndexDestroy);
+        require(kd && oct, "Subset index creation");
+        rows[0] = 99;
+        require(!kdTreeIndexCreateSubset(&cloud, rows, 5) && !octreeIndexCreateSubset(&cloud, .5f, rows, 0),
+                "Invalid subset");
+        cloud.clear();
+        int ids[6]{};
+        float d[6]{};
+        for (bool useKd : {true, false})
+        {
+            int n = useKd ? kdTreeIndexNearestKSearch(kd.get(), 0, 0, 0, 6, ids, d)
+                          : octreeIndexNearestKSearch(oct.get(), 0, 0, 0, 6, ids, d);
+            require(n == 4 && ids[2] == 4 && d[2] == 4 && ids[3] == 1 && d[3] == 9, "Subset KNN");
+            n = useKd ? kdTreeIndexRadiusSearch(kd.get(), 0, 0, 0, 1.5f, 6, ids, d)
+                      : octreeIndexRadiusSearch(oct.get(), 0, 0, 0, 1.5f, 6, ids, d);
+            require(n == 2, "Subset radius count");
+            std::sort(ids, ids + n);
+            require(n == 2 && ids[0] == 2 && ids[1] == 5, "Subset radius");
+        }
+        require(octreeIndexVoxelSearch(oct.get(), 1, 0, 0, nullptr, 0) == 2 &&
+                octreeIndexVoxelSearch(oct.get(), 1, 0, 0, ids, 6) == 2 && ids[0] == 2 && ids[1] == 5,
+                "Voxel query must return all original indices");
+        require(octreeIndexVoxelSearch(oct.get(), 101, 0, 0, ids, 6) == 0, "Outside octree");
+    }
+
+    void octreeChange()
+    {
+        require(!octreeChangeCreate(0), "Accepted zero resolution");
+        std::unique_ptr<void, decltype(&octreeChangeDestroy)> detector(octreeChangeCreate(1.0), octreeChangeDestroy);
+        require(detector != nullptr, "Change detector creation failed");
+        Cloud frame;
+        int output[8]{};
+        auto update = [&](int minimum = 1) {
+            return octreeChangeUpdate(detector.get(), &frame, minimum, output, 8);
+        };
+        frame.emplace_back(.1f, .1f, .1f);
+        require(update() == 0 && update() == 0, "Baseline or identical frame reported changes");
+        frame[0].x = .9f;
+        require(update() == 0, "Within-voxel motion reported a change");
+        frame.emplace_back(-2.1f, 0, 0);
+        frame.emplace_back(9.2f, 0, 0);
+        frame.emplace_back(-2.4f, 0, 0);
+        require(octreeChangeUpdate(detector.get(), &frame, 1, output, 3) == invalid_argument,
+                "Small buffer must not advance the baseline");
+        require(update(2) == 2 && output[0] == 1 && output[1] == 3, "Growth or voxel threshold failed");
+        require(update() == 0, "Threshold must not filter the next baseline");
+        frame[0].x = std::numeric_limits<float>::quiet_NaN();
+        require(update() == invalid_argument, "Nonfinite frame accepted");
+        frame[0].x = .2f;
+        require(update() == 0, "Invalid frame replaced baseline");
+        frame.clear();
+        require(update() == 0, "Empty frame");
+        frame.emplace_back(0, 0, 0);
+        require(update() == 1 && output[0] == 0, "Reoccupied voxel not detected");
+        require(octreeChangeReset(detector.get()) == 0, "Reset failed");
+        frame[0].x = 4;
+        require(update() == 0, "Reset did not clear previous frame");
     }
 
     void searchIndex()
@@ -1089,6 +1256,7 @@ namespace
         { "features", features },
         { "iss", iss },
         { "consensus", consensus },
+        { "normal_consensus", normalConsensus },
         { "ground", ground },
         { "smoothing", smoothing },
         { "hulls", hulls },
@@ -1098,6 +1266,9 @@ namespace
         { "transform", transform },
         { "concatenate", concatenate },
         { "search_index", searchIndex },
+        { "round_models", roundModels },
+        { "subset_search", subsetSearch },
+        { "octree_change", octreeChange },
         { "pcd_fields_write", pcdFieldsWrite },
         { "conditional_removal", conditionalFiltering },
         { "feature_variants", featureVariants },

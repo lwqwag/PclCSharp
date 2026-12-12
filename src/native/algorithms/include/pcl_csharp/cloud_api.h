@@ -25,10 +25,15 @@ PCL_CSHARP_EXPORT int __stdcall cloudRandomSample(
     const pcl_csharp::Cloud* input, pcl_csharp::Cloud* output, unsigned int count, unsigned int seed);
 PCL_CSHARP_EXPORT int __stdcall cloudExtractIndices(
     const pcl_csharp::Cloud* input, pcl_csharp::Cloud* output, const int* indices, int count, int negative);
+PCL_CSHARP_EXPORT int __stdcall cloudExtractNormalIndices(
+    const pcl::PointCloud<pcl::Normal>* input, pcl::PointCloud<pcl::Normal>* output,
+    const int* indices, int count, int negative);
 PCL_CSHARP_EXPORT int __stdcall cloudProjectOnPlane(
     const pcl_csharp::Cloud* input, pcl_csharp::Cloud* output, float a, float b, float c, float d);
 
 PCL_CSHARP_EXPORT int __stdcall cloudEstimateNormals(const pcl_csharp::Cloud* input, double radius, float* output, int count);
+PCL_CSHARP_EXPORT int __stdcall cloudEstimateNormalsKSearch(
+    const pcl_csharp::Cloud* input, int k, pcl::PointCloud<pcl::Normal>* output);
 PCL_CSHARP_EXPORT int __stdcall cloudEstimateFpfh(
     const pcl_csharp::Cloud* input, double normal_radius, double feature_radius, float* output, int count);
 
@@ -139,6 +144,14 @@ PCL_CSHARP_EXPORT int __stdcall cloudAlignNdt(const pcl_csharp::Cloud* source, c
 PCL_CSHARP_EXPORT int __stdcall cloudFitConsensusModel(const pcl_csharp::Cloud* input, int model,
     double distance_threshold, int max_iterations, float* coefficients, int coefficient_count,
     int* output_indices, int index_capacity);
+PCL_CSHARP_EXPORT int __stdcall cloudFitConsensusModelWithLimits(const pcl_csharp::Cloud* input, int model,
+    double distance_threshold, int max_iterations, double min_radius, double max_radius, int optimize,
+    float* coefficients, int coefficient_count, int* output_indices, int index_capacity);
+PCL_CSHARP_EXPORT int __stdcall cloudFitModelFromNormals(
+    const pcl_csharp::Cloud* input, const pcl::PointCloud<pcl::Normal>* normals, int model,
+    double distance_threshold, int max_iterations, double normal_weight,
+    double lower_limit, double upper_limit, int optimize,
+    float* coefficients, int coefficient_count, int* output_indices, int index_capacity);
 PCL_CSHARP_EXPORT int __stdcall cloudExtractGroundIndices(const pcl_csharp::Cloud* input, float cell_size,
     int max_window_size, float slope, float initial_distance, float max_distance, int* output_indices, int index_capacity);
 
@@ -156,6 +169,8 @@ PCL_CSHARP_EXPORT int __stdcall cloudConcatenate(
     const pcl_csharp::Cloud* first, const pcl_csharp::Cloud* second, pcl_csharp::Cloud* output);
 
 /* Reusable KdTree index. Create once, query many times, destroy when done. */
+PCL_CSHARP_EXPORT void* __stdcall kdTreeIndexCreateSubset(const pcl_csharp::Cloud* input, const int* subset, int count);
+PCL_CSHARP_EXPORT void* __stdcall octreeIndexCreateSubset(const pcl_csharp::Cloud* input, float resolution, const int* subset, int count);
 PCL_CSHARP_EXPORT void* __stdcall kdTreeIndexCreate(const pcl_csharp::Cloud* input);
 PCL_CSHARP_EXPORT void __stdcall kdTreeIndexDestroy(void* index);
 PCL_CSHARP_EXPORT int __stdcall kdTreeIndexNearestKSearch(
@@ -172,6 +187,13 @@ PCL_CSHARP_EXPORT int __stdcall octreeIndexRadiusSearch(
     void* index, float x, float y, float z, float radius, int max_nn, int* out_indices, float* out_sqdist);
 PCL_CSHARP_EXPORT int __stdcall octreeIndexVoxelSearch(
     void* index, float x, float y, float z, int* out_indices, int capacity);
+
+/* First frame establishes the baseline. Each subsequent update replaces it. */
+PCL_CSHARP_EXPORT void* __stdcall octreeChangeCreate(double resolution);
+PCL_CSHARP_EXPORT void __stdcall octreeChangeDestroy(void* detector);
+PCL_CSHARP_EXPORT int __stdcall octreeChangeReset(void* detector);
+PCL_CSHARP_EXPORT int __stdcall octreeChangeUpdate(void* detector, const pcl_csharp::Cloud* input,
+    int min_points_per_voxel, int* out_indices, int capacity);
 
 /* PCD field reader (lightweight PCLPointCloud2 view). */
 PCL_CSHARP_EXPORT void* __stdcall pcdFieldsLoad(const char* path);

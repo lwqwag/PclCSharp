@@ -4,6 +4,20 @@ using PointCloudSharp;
 
 namespace PclCSharp
 {
+    internal static class SearchSubset
+    {
+        internal static int[] Validate(PointCloudXYZ cloud, int[] subset)
+        {
+            if (cloud == null) throw new ArgumentNullException(nameof(cloud));
+            if (subset == null) throw new ArgumentNullException(nameof(subset));
+            if (subset.Length == 0) throw new ArgumentException("Select at least one point.", nameof(subset));
+            var size = cloud.Size;
+            foreach (var row in subset)
+                if ((uint)row >= (uint)size) throw new ArgumentOutOfRangeException(nameof(subset));
+            return subset;
+        }
+    }
+
     /// <summary>
     /// A reusable KdTree index. Build it once and issue many nearest/radius queries.
     /// The index owns a copy of the point cloud, so the source cloud may be modified or released.
@@ -27,16 +41,30 @@ namespace PclCSharp
 
         private readonly NativeSafeHandle _handle;
 
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+        private static extern IntPtr kdTreeIndexCreateSubset(IntPtr cloud, int[] subset, int count);
+
         public KdTreeIndex(PointCloudXYZ cloud)
         {
-            if (cloud == null)
-                throw new ArgumentNullException(nameof(cloud));
+            _handle = Create(cloud, null);
+        }
 
-            _handle = new NativeSafeHandle(
-                kdTreeIndexCreate(CloudAlgorithmInterop.GetPointer(cloud, nameof(cloud))), kdTreeIndexDestroy);
+        /// <summary>Indexes selected rows once each. Queries return original cloud indices.</summary>
+        public KdTreeIndex(PointCloudXYZ cloud, int[] subset)
+        {
+            _handle = Create(cloud, SearchSubset.Validate(cloud, subset));
+        }
+
+        private static NativeSafeHandle Create(PointCloudXYZ cloud, int[] subset)
+        {
+            var input = CloudAlgorithmInterop.GetPointer(cloud, nameof(cloud));
+            var pointer = subset == null ? kdTreeIndexCreate(input)
+                : kdTreeIndexCreateSubset(input, subset, subset.Length);
             GC.KeepAlive(cloud);
-            if (_handle.IsInvalid)
-                throw new InvalidOperationException("Failed to build the kd-tree index.");
+            var handle = new NativeSafeHandle(pointer, kdTreeIndexDestroy);
+            if (handle.IsInvalid)
+                throw new InvalidOperationException("Failed to build the kd-tree index. Check the selected coordinates.");
+            return handle;
         }
 
         public int NearestKSearch(double x, double y, double z, int k, out int[] indices, out float[] sqrDistances)
@@ -136,19 +164,32 @@ namespace PclCSharp
 
         private readonly NativeSafeHandle _handle;
 
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+        private static extern IntPtr octreeIndexCreateSubset(IntPtr cloud, float resolution, int[] subset, int count);
+
         public OctreeIndex(PointCloudXYZ cloud, double resolution)
         {
-            if (cloud == null)
-                throw new ArgumentNullException(nameof(cloud));
-            if (!(resolution > 0) || double.IsInfinity(resolution))
-                throw new ArgumentOutOfRangeException(nameof(resolution));
+            _handle = Create(cloud, resolution, null);
+        }
 
-            _handle = new NativeSafeHandle(
-                octreeIndexCreate(CloudAlgorithmInterop.GetPointer(cloud, nameof(cloud)), (float)resolution),
-                octreeIndexDestroy);
+        /// <summary>Indexes selected rows once each. Queries return original cloud indices.</summary>
+        public OctreeIndex(PointCloudXYZ cloud, double resolution, int[] subset)
+        {
+            _handle = Create(cloud, resolution, SearchSubset.Validate(cloud, subset));
+        }
+
+        private static NativeSafeHandle Create(PointCloudXYZ cloud, double resolution, int[] subset)
+        {
+            if (!((float)resolution > 0) || float.IsInfinity((float)resolution))
+                throw new ArgumentOutOfRangeException(nameof(resolution));
+            var input = CloudAlgorithmInterop.GetPointer(cloud, nameof(cloud));
+            var pointer = subset == null ? octreeIndexCreate(input, (float)resolution)
+                : octreeIndexCreateSubset(input, (float)resolution, subset, subset.Length);
             GC.KeepAlive(cloud);
-            if (_handle.IsInvalid)
-                throw new InvalidOperationException("Failed to build the octree index.");
+            var handle = new NativeSafeHandle(pointer, octreeIndexDestroy);
+            if (handle.IsInvalid)
+                throw new InvalidOperationException("Failed to build the octree index. Check the selected coordinates.");
+            return handle;
         }
 
         public int NearestKSearch(double x, double y, double z, int k, out int[] indices, out float[] sqrDistances)

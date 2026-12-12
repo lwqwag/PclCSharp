@@ -53,6 +53,9 @@ namespace PclCSharp
         private static extern int cloudEstimateNormals(IntPtr input, double radius, [Out] float[] output, int count);
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+        private static extern int cloudEstimateNormalsKSearch(IntPtr input, int k, IntPtr output);
+
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
         private static extern int cloudEstimateFpfh(IntPtr input, double normalRadius, double featureRadius,
             [Out] float[] output, int count);
 
@@ -91,6 +94,33 @@ namespace PclCSharp
             CloudAlgorithmInterop.CheckStatus(status, nameof(EstimateNormals));
 
             return ToPointNormals(values, count);
+        }
+
+        /// <summary>Estimates normals and curvature using k nearest neighbors, including the query point.</summary>
+        public static PointNormal[] EstimateNormalsKSearch(PointCloudXYZ cloud, int k)
+        {
+            using (var normals = EstimateNormalCloudKSearch(cloud, k))
+                return normals.ToPointNormals();
+        }
+
+        /// <summary>Estimates a normal cloud in input order. Requires 3 to Size neighbors.</summary>
+        public static PointCloudNormal EstimateNormalCloudKSearch(PointCloudXYZ cloud, int k)
+        {
+            var input = CloudAlgorithmInterop.GetPointer(cloud, nameof(cloud));
+            if (k < 3 || k > cloud.Size) throw new ArgumentOutOfRangeException(nameof(k));
+            var result = new PointCloudNormal();
+            try
+            {
+                int status = cloudEstimateNormalsKSearch(input, k, result.PointCloudNormalPointer);
+                GC.KeepAlive(cloud);
+                CloudAlgorithmInterop.CheckStatus(status, nameof(EstimateNormalCloudKSearch));
+                return result;
+            }
+            catch
+            {
+                result.Dispose();
+                throw;
+            }
         }
 
         /// <summary>Estimates normals only for the given zero-based point indices, in the same order.</summary>

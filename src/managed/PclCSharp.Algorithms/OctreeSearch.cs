@@ -6,6 +6,30 @@ namespace PclCSharp
 {
     public static class OctreeSearch
     {
+        /// <summary>Searches a nonempty subset and returns original cloud indices.</summary>
+        public static int NearestKSearch(PointCloudXYZ cloud, double resolution, int[] subset,
+            double x, double y, double z, int k, out int[] indices, out float[] sqrDistances)
+        {
+            using (var index = new OctreeIndex(cloud, resolution, subset))
+                return index.NearestKSearch(x, y, z, k, out indices, out sqrDistances);
+        }
+
+        /// <summary>Searches a nonempty subset and returns original cloud indices.</summary>
+        public static int RadiusSearch(PointCloudXYZ cloud, double resolution, int[] subset,
+            double x, double y, double z, double radius, int maxNeighbors, out int[] indices, out float[] sqrDistances)
+        {
+            using (var index = new OctreeIndex(cloud, resolution, subset))
+                return index.RadiusSearch(x, y, z, radius, maxNeighbors, out indices, out sqrDistances);
+        }
+
+        /// <summary>Searches a nonempty subset and returns original cloud indices.</summary>
+        public static int[] VoxelSearch(PointCloudXYZ cloud, double resolution, int[] subset,
+            double x, double y, double z)
+        {
+            using (var index = new OctreeIndex(cloud, resolution, subset))
+                return index.VoxelSearch(x, y, z);
+        }
+
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, EntryPoint = "octreeNearestKSearch", ExactSpelling = true)]
         private static extern int nearestKSearchNative(
             IntPtr in_pc,

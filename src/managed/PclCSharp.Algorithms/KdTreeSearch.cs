@@ -1,10 +1,27 @@
 using System;
 using System.Runtime.InteropServices;
+using PointCloudSharp;
 
 namespace PclCSharp
 {
     public static class KdTreeSearch
     {
+        /// <summary>Searches a nonempty subset and returns original cloud indices.</summary>
+        public static int NearestKSearch(PointCloudXYZ cloud, int[] subset,
+            double x, double y, double z, int k, out int[] indices, out float[] sqrDistances)
+        {
+            using (var index = new KdTreeIndex(cloud, subset))
+                return index.NearestKSearch(x, y, z, k, out indices, out sqrDistances);
+        }
+
+        /// <summary>Searches a nonempty subset and returns original cloud indices.</summary>
+        public static int RadiusSearch(PointCloudXYZ cloud, int[] subset,
+            double x, double y, double z, double radius, int maxNeighbors, out int[] indices, out float[] sqrDistances)
+        {
+            using (var index = new KdTreeIndex(cloud, subset))
+                return index.RadiusSearch(x, y, z, radius, maxNeighbors, out indices, out sqrDistances);
+        }
+
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, EntryPoint = "kdtreeNearestKSearch", ExactSpelling = true)]
         private static extern int nearestKSearchNative(
             IntPtr in_pc,

@@ -271,6 +271,34 @@
                                 </StackPanel>
                             </GroupBox>
 
+                            <GroupBox Header="圆柱分割 · 法线 RANSAC">
+                                <StackPanel>
+                                    <TextBlock Text="用固定样例替换输入，剥离平面后拟合圆柱。输出点云仅保留圆柱内点。"
+                                               TextWrapping="Wrap" Foreground="#BAC2E8" FontSize="11"/>
+                                    <Button x:Name="CylinderBtn" Content="生成样例并分割圆柱" Click="CylinderBtn_Click"/>
+                                    <TextBlock TextWrapping="Wrap">
+                                        <Run Foreground="OrangeRed" Text="● 平面"/><Run Text="    "/>
+                                        <Run Foreground="DeepSkyBlue" Text="● 圆柱"/>
+                                    </TextBlock>
+                                    <TextBlock x:Name="CylinderResult" TextWrapping="Wrap" Foreground="#CDD6F4"
+                                               Text="样例半径 0.200 m" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </GroupBox>
+
+                            <GroupBox Header="圆与圆锥拟合 · RANSAC">
+                                <StackPanel>
+                                    <TextBlock Text="生成带离群点的样例替换输入，右侧显示拟合内点。圆锥使用样例的解析法线。"
+                                               TextWrapping="Wrap" Foreground="#BAC2E8" FontSize="11"/>
+                                    <UniformGrid Columns="3">
+                                        <Button x:Name="Circle2DBtn" Content="二维圆" Click="RoundModel_Click"/>
+                                        <Button x:Name="Circle3DBtn" Content="三维圆" Click="RoundModel_Click"/>
+                                        <Button x:Name="ConeBtn" Content="圆锥" Click="RoundModel_Click"/>
+                                    </UniformGrid>
+                                    <TextBlock x:Name="RoundResult" TextWrapping="Wrap" Foreground="#CDD6F4"
+                                               Text="圆半径 0.400 m · 圆锥半角 30°" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </GroupBox>
+
                             <GroupBox Header="欧式聚类 (Euclidean Cluster)">
                                 <StackPanel>
                                     <Grid>

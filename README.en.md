@@ -9,6 +9,7 @@ PclCSharp provides .NET bindings for [PCL (Point Cloud Library)](https://pointcl
 - Target frameworks: `net48`, `net8.0`
 - PCL: CI pins vcpkg `2026.04.27` and builds PCL **1.15.1** (`pcl[vtk]`, release-only triplet)
 - See [NuGet](https://www.nuget.org/packages/PclCSharp.Algorithms) for published versions.
+- The [roadmap](docs/Roadmap.md) (in Chinese) tracks release targets, planned features and acceptance criteria.
 - License: GPL-3.0-only
 
 ## Features
@@ -24,9 +25,9 @@ PclCSharp provides .NET bindings for [PCL (Point Cloud Library)](https://pointcl
 | Features and keypoints | normals (all points, index subsets, integral-image ordered clouds), FPFH (33), PFH (125), SHOT (352), BOARD reference frames; ISS and UniformSampling keypoints |
 | Recognition | `Correspondence`, `GeometricConsistencyGrouping`, `Hough3DGrouping`; ISM: `IsmModel`, `IsmVoteList`, `ImplicitShapeModel.Train/Classify`, `Histogram153` |
 | Registration | ICP, GICP, NDT (initial transform, convergence state, fitness score) |
-| Segmentation and fitting | ground extraction, region growing, Euclidean clustering; plane/line/sphere RANSAC |
+| Segmentation and fitting | Ground extraction, region growing, Euclidean clustering, plane/line/sphere RANSAC, normal-based planes and cylinders, [2D/3D circles and cones](docs/Algorithms.md#圆与圆锥拟合) |
 | Surface | MLS smoothing, convex/concave hull |
-| Geometry | 4×4 rigid transforms, concatenation (XYZ and field-preserving typed overloads), organized clouds, reusable KdTree/Octree indexes, voxel search |
+| Geometry | 4×4 rigid transforms, concatenation (XYZ and field-preserving typed overloads), organized clouds, reusable KdTree/Octree indexes, [subset queries](docs/Algorithms.md#子集搜索), voxel search, [octree change detection](docs/Algorithms.md#八叉树变化检测) |
 | Visualization | Standalone `PCLVisualizer`, `CloudViewer`, `PCLPlotter` and `RangeImageVisualizer`. Embedded [WPF VtkView](src/managed/PclCSharp.Wpf) for XYZ clouds, range images and .vtk/.vtp PolyData, plus a HelixToolkit sample. |
 
 NuGet packages:
@@ -114,10 +115,12 @@ Managed-only build:
 dotnet build PclCSharp.sln -c Release -p:Platform=x64
 ```
 
-Native tests (29 cases covering filters, features, SHOT/BOARD, keypoint sampling, correspondence grouping, range images/NARF, ISM, PCL version, range point-cloud IO, triangle mesh reconstruction, segmentation, fitting, surface, registration, transforms, concatenation, search indexes, PCD field writes, conditional filtering and field-preserving filters):
+Run the 33 native tests and the managed tests for .NET Framework 4.8 and .NET 8.
 
 ```powershell
 ctest --test-dir build -C Release --output-on-failure -L native
+./tests/PointBufferSmoke/run.ps1
+./tests/AlgorithmSmoke/run.ps1
 ```
 
 See [docs/BuildWithVcpkg.md](docs/BuildWithVcpkg.md) for prerequisites and troubleshooting (currently Chinese).
@@ -147,7 +150,7 @@ See [docs/Release.md](docs/Release.md) (currently Chinese).
 
 - Windows x64 only; no Linux/macOS build.
 - Standalone windows require PCL's `visualization` module. The cloud viewers currently support XYZ and XYZRGB and expose a subset of PCL's callbacks. Use `PclCSharp.Wpf` and `VtkView` to embed point clouds or range images in WPF.
-- OpenNI grabbers and `on_nurbs` are still not part of the build.
+- OpenNI and OpenNI2 device capture are out of scope. The current build excludes `on_nurbs`.
 - Conditional filter fields are limited to the fields registered by PCL (for example x/y/z, intensity and normal fields); r/g/b/a are not separate RGB/RGBA fields and cannot be compared directly.
 - `Filter.ConditionalRemoval` has no `negative` parameter (PCL ConditionalRemoval does not provide one); express the inverse through condition composition.
 - High-level algorithm entry points still use `PointCloudXYZ`; `XYZI` / `RGB` / `RGBA` / `PointNormal` add field-preserving overloads for common filters, while other algorithms need conversion. `PointCloudNormal` has no XYZ coordinates and cannot be filtered geometrically.

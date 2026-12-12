@@ -13,10 +13,11 @@
 | ISM | `Histogram153`、`IsmModel`、`IsmVoteList`、`ImplicitShapeModel.Train` / `Classify` | PCL Implicit Shape Model 训练、模型持久化、投票与峰值查询。 |
 | 配准 | `Registration.IterativeClosestPoint`、`GeneralizedIterativeClosestPoint`、`NormalDistributionsTransform` | 写入配准后的源点云，返回收敛状态、适配分数和行优先的源到目标 4×4 矩阵。 |
 | 分割 | `Segmentation.ExtractGroundIndices` | 使用渐进形态学滤波返回地面点的零基索引。 |
-| 模型拟合 | `SampleConsensus.FitModel` | 使用 RANSAC 拟合平面、直线或球面，返回系数和内点索引。 |
+| 模型拟合 | `SampleConsensus.FitModel`、`FitCircle`、`FitCone` | 使用 RANSAC 拟合平面、直线、球面、二维圆、三维圆，以及带法线约束的平面、圆柱和圆锥，返回系数和内点索引。 |
 | 曲面 | `Surface.MovingLeastSquares`、`ConvexHull`、`ConcaveHull` | 写入平滑后的点，或写入凸包、凹包的顶点并返回指向这些顶点的多边形索引。 |
 | 变换与拼接 | `Transforms.Apply`、`PointClouds.Concatenate` | 行优先 4×4 变换；按顺序拼接两个点云，XYZ 及带字段类型重载保留各自字段。 |
-| 搜索索引 | `KdTreeIndex`、`OctreeIndex`、`OctreeSearch.VoxelSearch` | 构建一次索引后复用 KNN/半径查询；`OctreeIndex` 还支持体素内搜索。 |
+| 搜索索引 | `KdTreeIndex`、`OctreeIndex`、`OctreeSearch.VoxelSearch` | 支持全云及[子集搜索](#子集搜索)，复用索引进行 KNN 和半径查询。`OctreeIndex` 还支持体素内搜索。 |
+| 帧间变化 | [OctreePointCloudChangeDetector](#八叉树变化检测) | 比较相邻 XYZ 帧，返回新增体素中的当前帧点索引。 |
 | 离群点 | `Filter.StatisticalOutlierRemoval`、`RadiusOutlierRemoval` | 支持 `negative`，把被剔除的点写入输出。 |
 | 有序点云 | `PointCloudXYZ.Width` / `Height`（可写）、`SetSize`、`ResizeOrganized`、`IsDense`、`GetIndex` | 构造并访问 `Width × Height` 的有序点云。 |
 | 带字段点云 | `PointCloudXYZI`、`PointCloudXYZRGB`、`PointCloudXYZRGBA`、`PointCloudNormal`、`PointCloudPointNormal`、`PointCloudWithRange` | 保留 intensity / RGB / RGBA / 法线 / 位置+法线 / range 的容器；`PointCloudWithRange` 支持 PCD/PLY 读写，`Narf36` 为 36 bin 特征值类型。 |
@@ -64,6 +65,52 @@ using (var cloud = new PointCloudXYZ())
 - .NET 8 可传入 `ReadOnlySpan<T>` 和 `Span<T>`，例如 `cloud.AddRange(source.AsSpan(start, length))` 和 `cloud.CopyTo(destination.AsSpan(offset))`。传输只在调用期间使用缓冲区。请勿在复制期间并发修改点云。
 
 在仓库根目录完成原生 Release 构建后，运行 `./tests/PointBufferSmoke/run.ps1` 检查两个框架。加上 `-Measure` 可在 .NET 8 比较百万点逐坐标读取和批量读取的耗时，并统计 RGB 单点读取的托管分配量。
+
+## 法线与圆柱分割
+
+在 WpfHelixDemo 的「Seg 分割」页点击「生成样例并分割圆柱」。[完整示例](../samples/WpfHelixDemo/MainWindow.Cylinder.cs) 使用固定种子的带噪数据，先按 Z 直通滤波，再在输出视图中以橙红色显示平面、蓝色显示圆柱。输出点云只保留圆柱内点，样例半径为 0.2 m。
+
+下面假设 `filtered` 是已滤除非有限坐标、至少含 16 个点的 XYZ 点云。
+
+```csharp
+using var normals = Features.EstimateNormalCloudKSearch(filtered, k: 16);
+var plane = SampleConsensus.FitModel(filtered, normals, ConsensusModel.NormalPlane,
+    distanceThreshold: 0.01, maxIterations: 200, normalDistanceWeight: 0.05);
+using var rest = new PointCloudXYZ();
+using var restNormals = new PointCloudNormal();
+Filter.ExtractIndices(filtered, rest, plane.Inliers, negative: true);
+Filter.ExtractIndices(normals, restNormals, plane.Inliers, negative: true);
+var cylinder = SampleConsensus.FitModel(rest, restNormals, ConsensusModel.Cylinder,
+    distanceThreshold: 0.012, maxIterations: 500, normalDistanceWeight: 0.04,
+    minRadius: 0.15, maxRadius: 0.25, optimizeCoefficients: true);
+if (cylinder.Inliers.Length > 0)
+    Console.WriteLine($"半径 {cylinder.Coefficients[6]}，内点数 {cylinder.Inliers.Length}");
+```
+
+- `EstimateNormalCloudKSearch` 返回可释放的法线点云，`EstimateNormalsKSearch` 返回 `PointNormal[]`。K 包含查询点，取值为 3 到输入点数。原有 `EstimateNormals(cloud, radius)` 仍按半径搜索。
+- 两种 `ExtractIndices` 都对索引去重。正选按首次出现顺序，反选保留原顺序。拟合时每个点需要一条同序、非零、有限的法线，曲率也必须有限。退化邻域可能产生无效法线，应对两路数据同步剔除。
+- 法线权重范围为 0 到 1，默认 0.1。距离阈值用于 PCL 的加权误差。半径上下限仅适用于圆柱。法线平面系数为 `[a,b,c,d]`，圆柱系数为 `[轴上一点 x,y,z, 轴方向 dx,dy,dz, 半径]`，轴向量正负等价。无解时系数和内点均为空。圆柱内点索引属于 `rest`，不能直接用于 `filtered`。
+
+## 圆与圆锥拟合
+
+在 WpfHelixDemo「Seg 分割」页选择「二维圆」「三维圆」或「圆锥」。[示例](../samples/WpfHelixDemo/MainWindow.RoundModels.cs)会替换输入，左侧显示含离群点的样例，右侧显示拟合内点。圆锥样例使用解析法线。实际数据可先估计法线并同步剔除无效行。
+
+| 模型 | 系数顺序 | 说明 |
+| --- | --- | --- |
+| `Circle2D` | `cx, cy, r` | 在 XY 平面拟合，Z 不参与距离计算。 |
+| `Circle3D` | `cx, cy, cz, r, nx, ny, nz` | 任意空间平面上的圆，法向量正负等价。 |
+| `Cone` | `apexX, apexY, apexZ, axisX, axisY, axisZ, angle` | 顶点、轴向和半角。半角为轴线与母线之间的夹角，单位为弧度。 |
+
+```csharp
+var circle = SampleConsensus.FitCircle(points, ConsensusModel.Circle3D,
+    distanceThreshold: 0.005, minRadius: 0.35, maxRadius: 0.45);
+var cone = SampleConsensus.FitCone(points, normals, distanceThreshold: 0.005,
+    normalDistanceWeight: 0.1, minOpeningAngle: Math.PI / 9, maxOpeningAngle: Math.PI / 4);
+if (cone.Inliers.Length > 0)
+    Console.WriteLine($"半角 {cone.Coefficients[6] * 180 / Math.PI:F2}°");
+```
+
+使用默认限制时也可调用 `FitModel(points, ConsensusModel.Circle2D, 0.005)` 或 `FitModel(points, normals, ConsensusModel.Cone, 0.005)`。半径限制为 `0 ≤ minRadius < maxRadius`，半角限制为 `0 ≤ minOpeningAngle < maxOpeningAngle ≤ π/2`。默认优化系数，可传 `optimizeCoefficients: false` 关闭。无解时系数和内点索引均为空。
 
 ## 滤波、特征和配准示例
 
@@ -463,6 +510,40 @@ using (var octree = new OctreeIndex(merged, resolution: 0.05))
 
 `PointClouds.Concatenate` 还提供 `PointCloudXYZI`、`PointCloudXYZRGB`、`PointCloudXYZRGBA`、`PointCloudNormal`、`PointCloudPointNormal` 重载；这些重载按点类型复制，intensity、颜色、法线等字段不会丢失。
 
+## 子集搜索
+
+给 `KdTreeIndex` 或 `OctreeIndex` 传入零基行号，只搜索选中的点。下面假设 `cloud` 至少有 10 行，所选坐标均有限。
+
+```csharp
+int[] subset = { 9, 2, 7, 2 };
+using var kd = new KdTreeIndex(cloud, subset);
+using var oct = new OctreeIndex(cloud, 0.05, subset);
+kd.NearestKSearch(0, 0, 0, 3, out int[] rows, out float[] squaredDistances);
+oct.RadiusSearch(0, 0, 0, 0.1, 10, out int[] nearby, out float[] distances);
+int[] voxel = OctreeSearch.VoxelSearch(cloud, 0.05, subset, 0, 0, 0);
+```
+
+- 重复行号只计一次，坐标相同但行号不同的点分别保留。所有查询都返回原云行号，上例只可能返回 2、7、9。KNN 和半径查询的距离数组与结果逐项对应，值为平方距离。
+- 空数组、空引用和越界行号均抛出参数异常。需要全云搜索时省略子集参数。索引持有点云和子集的快照，构建后可以释放源点云或修改原数组。
+- 单次查询可使用 `KdTreeSearch` 和 `OctreeSearch` 的 `NearestKSearch`、`RadiusSearch` 重载。参数顺序与构造函数相同，后接查询参数。八叉树由子集建树，体素边界可能与全云建树不同。`VoxelSearch` 返回同一体素的全部行号，超出树范围时返回空数组。
+
+## 八叉树变化检测
+
+`previous` 和 `current` 是同一坐标系下的两帧 `PointCloudXYZ`。若坐标单位是米，下面的体素边长为 5 cm。
+
+```csharp
+using var detector = new OctreePointCloudChangeDetector(resolution: 0.05);
+detector.Update(previous);
+int[] indices = detector.Update(current, minPointsPerVoxel: 2);
+using var added = new PointCloudXYZ();
+Filter.ExtractIndices(current, added, indices);
+```
+
+- 首帧只建立基准，返回空数组。每次成功调用都会保存当前帧快照，调用后可以修改、复用或释放输入点云。空帧会把基准置空，下一帧的所有占用体素都算新增。调用 `Reset()` 后下一帧重新建立基准。
+- 体素网格以原点为界。只返回上一帧为空、当前帧有点的体素中的所有点索引，按当前帧原始索引升序排列。同一体素内移动、向已有体素加点或体素消失均不报告。
+- `minPointsPerVoxel` 默认 1，仅筛选本次返回结果。示例中，新增体素至少包含两个点才会返回索引，只有一个点的体素也会进入下一帧的比较基准。
+- 分辨率必须为有限正数，坐标必须有限。八叉树深度上限为 30，每个坐标的绝对值须小于 `resolution × 2^29`。超出范围时可调大分辨率，或对所有帧使用同一局部坐标系。
+
 ## 有序点云与离群点
 
 ```csharp
@@ -588,7 +669,7 @@ output.Save("triangle.ply");
 
 ## 资源释放
 
-`PointCloudXYZ`、`PointCloudXYZI`、`PointCloudXYZRGB`、`PointCloudXYZRGBA`、`PointCloudNormal`、`PointCloudPointNormal`、`PointIndices`、`KdTreeIndex`、`OctreeIndex`、`PcdFields`、`PolygonMesh` 都实现了 `IDisposable`，内部用 `SafeHandle` 管理 native 指针：
+`PointCloudXYZ`、`PointCloudXYZI`、`PointCloudXYZRGB`、`PointCloudXYZRGBA`、`PointCloudNormal`、`PointCloudPointNormal`、`PointIndices`、`KdTreeIndex`、`OctreeIndex`、`OctreePointCloudChangeDetector`、`PcdFields`、`PolygonMesh` 都实现了 `IDisposable`，内部用 `SafeHandle` 管理 native 指针：
 
 ```csharp
 using (var cloud = new PointCloudXYZ())

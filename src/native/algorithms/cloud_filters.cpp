@@ -4,7 +4,6 @@
 #include <limits>
 #include <pcl/ModelCoefficients.h>
 #include <pcl/filters/crop_box.h>
-#include <pcl/filters/extract_indices.h>
 #include <pcl/filters/filter.h>
 #include <pcl/filters/project_inliers.h>
 #include <pcl/filters/random_sample.h>
@@ -57,10 +56,12 @@ PCL_CSHARP_EXPORT int __stdcall cloudRandomSample(
     });
 }
 
-PCL_CSHARP_EXPORT int __stdcall cloudExtractIndices(
-    const Cloud* input, Cloud* output, const int* indices, int count, int negative)
+// PCL's copyPointCloud fast path ignores ordering when every point is
+// selected. Gather both types identically, including full permutations.
+template <typename CloudT>
+static int extractRows(const CloudT* input, CloudT* output, const int* indices, int count, int negative)
 {
-    if (!input || count < 0 || (count != 0 && !indices))
+    if (!input || !output || count < 0 || (count != 0 && !indices))
         return invalid_argument;
 
     for (int i = 0; i < count; ++i)
@@ -69,18 +70,51 @@ PCL_CSHARP_EXPORT int __stdcall cloudExtractIndices(
             return invalid_argument;
     }
 
-    return writeCloud(input, output, [&](const Cloud::ConstPtr& source, Cloud& result)
+    try
     {
-        pcl::IndicesPtr selected(new pcl::Indices);
-        if (count != 0)
-            selected->assign(indices, indices + count);
+        CloudT result;
+        result.header = input->header;
+        result.sensor_origin_ = input->sensor_origin_;
+        result.sensor_orientation_ = input->sensor_orientation_;
+        result.is_dense = input->is_dense;
+        bool identity = true;
+        if (negative)
+        {
+            std::vector<bool> excluded(input->size());
+            for (int i = 0; i < count; ++i) excluded[indices[i]] = true;
+            for (std::size_t i = 0; i < input->size(); ++i)
+                if (!excluded[i]) result.points.push_back(input->points[i]);
+        }
+        else
+        {
+            result.points.reserve(count);
+            for (int i = 0; i < count; ++i)
+            {
+                identity = identity && indices[i] == i;
+                result.points.push_back(input->points[indices[i]]);
+            }
+        }
+        const bool organized = identity && result.size() == input->size() &&
+            static_cast<std::size_t>(input->width) * input->height == input->size();
+        result.width = organized ? input->width : static_cast<std::uint32_t>(result.size());
+        result.height = organized ? input->height : 1;
+        *output = std::move(result);
+        return 0;
+    }
+    catch (...) { return algorithm_failed; }
+}
 
-        pcl::ExtractIndices<pcl::PointXYZ> filter;
-        filter.setInputCloud(source);
-        filter.setIndices(selected);
-        filter.setNegative(negative != 0);
-        filter.filter(result);
-    });
+PCL_CSHARP_EXPORT int __stdcall cloudExtractIndices(
+    const Cloud* input, Cloud* output, const int* indices, int count, int negative)
+{
+    return extractRows(input, output, indices, count, negative);
+}
+
+PCL_CSHARP_EXPORT int __stdcall cloudExtractNormalIndices(
+    const pcl::PointCloud<pcl::Normal>* input, pcl::PointCloud<pcl::Normal>* output,
+    const int* indices, int count, int negative)
+{
+    return extractRows(input, output, indices, count, negative);
 }
 
 PCL_CSHARP_EXPORT int __stdcall cloudProjectOnPlane(

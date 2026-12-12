@@ -9,6 +9,7 @@ PclCSharp 是 [PCL（Point Cloud Library）](https://pointclouds.org/) 的 .NET 
 - 托管库目标框架：`net48`、`net8.0`
 - PCL：CI 固定 vcpkg `2026.04.27`，构建 PCL **1.15.1**（`pcl[vtk]`，Release-only triplet）
 - 发布版本见 [NuGet](https://www.nuget.org/packages/PclCSharp.Algorithms)。
+- [更新计划](docs/Roadmap.md) 列出下一版目标、后续功能和验收条件。
 - 许可证：GPL-3.0-only
 
 ## 功能概览
@@ -24,9 +25,9 @@ PclCSharp 是 [PCL（Point Cloud Library）](https://pointclouds.org/) 的 .NET 
 | 特征与关键点 | 法线（全量、索引子集、积分图有序点云）、FPFH（33）、PFH（125）、SHOT（352）、BOARD 局部参考系；ISS、UniformSampling 关键点 |
 | 识别 | `Correspondence`、`GeometricConsistencyGrouping`、`Hough3DGrouping`；ISM：`IsmModel`、`IsmVoteList`、`ImplicitShapeModel.Train/Classify`、`Histogram153` |
 | 配准 | ICP、GICP、NDT（支持初始变换、收敛状态和适配分数） |
-| 分割与拟合 | 地面提取、区域生长、欧氏聚类；平面/直线/球面 RANSAC |
+| 分割与拟合 | 地面提取、区域生长、欧氏聚类、平面/直线/球面 RANSAC、[法线与圆柱分割](docs/Algorithms.md#法线与圆柱分割)、[圆与圆锥拟合](docs/Algorithms.md#圆与圆锥拟合) |
 | 曲面 | MLS 平滑、凸包、凹包 |
-| 几何操作 | 4×4 刚体变换、点云拼接（XYZ 及带字段类型，保留字段）、有序点云、可复用 KdTree/Octree 索引、体素搜索 |
+| 几何操作 | 4×4 刚体变换、点云拼接（XYZ 及带字段类型，保留字段）、有序点云、可复用 KdTree/Octree 索引、体素搜索、[子集搜索](docs/Algorithms.md#子集搜索)、[八叉树变化检测](docs/Algorithms.md#八叉树变化检测) |
 | 可视化 | [PCL 独立窗口](docs/Algorithms.md#pcl-可视化窗口)提供 `PCLVisualizer`、`CloudViewer`、`PCLPlotter` 和 `RangeImageVisualizer`。[WPF 内嵌 VTK 控件](docs/Algorithms.md#vtkview)支持原生和离屏渲染、覆盖层、图层管理、点选和框选。 |
 
 NuGet 包结构：
@@ -114,10 +115,12 @@ Transforms.Apply(filtered, moved, new float[]
 dotnet build PclCSharp.sln -c Release -p:Platform=x64
 ```
 
-原生单元测试（29 个用例，覆盖滤波、特征、SHOT/BOARD、关键点采样、对应关系分组、深度图/NARF、ISM、PCL 版本、range 点云 IO、三角网格重建、分割、拟合、曲面、配准、变换、拼接、搜索索引、PCD 字段写回、条件滤波和带字段滤波）：
+运行 33 个原生用例，以及 .NET Framework 4.8 和 .NET 8 上的点云与算法测试。
 
 ```powershell
 ctest --test-dir build -C Release --output-on-failure -L native
+./tests/PointBufferSmoke/run.ps1
+./tests/AlgorithmSmoke/run.ps1
 ```
 
 更完整的依赖说明和常见问题见[构建文档](docs/BuildWithVcpkg.md)。
@@ -148,7 +151,7 @@ ctest --test-dir build -C Release --output-on-failure -L native
 
 - 仅支持 Windows x64；没有 Linux/macOS 构建。
 - PCL 独立窗口需要启用 `visualization`。点云查看器目前支持 XYZ 和 XYZRGB，未覆盖 PCL 的全部点类型和回调。WPF 内嵌点云或深度图请使用 `PclCSharp.Wpf` 的 `VtkView`。
-- OpenNI 采集器和 `on_nurbs` 仍未包含在当前构建中。
+- OpenNI / OpenNI2 设备采集不在项目范围内。当前构建未启用 `on_nurbs`。
 - 条件滤波的可用字段由 PCL 点类型注册字段决定（如 x/y/z、intensity、法线字段）；RGB/RGBA 的 r/g/b/a 不是独立字段，不能直接按通道比较。
 - `Filter.ConditionalRemoval` 没有 `negative` 参数（PCL `ConditionalRemoval` 不提供），可通过条件组合表达筛选逻辑。
 - 高层算法入口仍以 `PointCloudXYZ` 为主；`XYZI` / `RGB` / `RGBA` / `PointNormal` 额外提供保留字段的常用滤波重载，其他算法需要先转换。`PointCloudNormal` 没有 XYZ 坐标，不能做几何滤波。

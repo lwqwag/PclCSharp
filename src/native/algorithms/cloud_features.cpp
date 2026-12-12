@@ -56,6 +56,25 @@ PCL_CSHARP_EXPORT int __stdcall cloudEstimateNormals(
     }
 }
 
+PCL_CSHARP_EXPORT int __stdcall cloudEstimateNormalsKSearch(
+    const Cloud* input, int k, NormalCloud* output)
+{
+    if (!input || !output || k < 3 || static_cast<std::size_t>(k) > input->size() || !hasFinitePoints(*input))
+        return invalid_argument;
+    try
+    {
+        pcl::NormalEstimation<pcl::PointXYZ, pcl::Normal> estimator;
+        estimator.setInputCloud(view(input));
+        estimator.setKSearch(k);
+        NormalCloud result;
+        estimator.compute(result);
+        if (result.size() != input->size()) return algorithm_failed;
+        *output = std::move(result);
+        return 0;
+    }
+    catch (...) { return algorithm_failed; }
+}
+
 PCL_CSHARP_EXPORT int __stdcall cloudEstimateFpfh(
     const Cloud* input, double normal_radius, double feature_radius, float* output, int count)
 {

@@ -21,6 +21,9 @@ namespace PclCSharp
         private static extern int cloudExtractIndices(IntPtr input, IntPtr output, [In] int[] indices, int count, int negative);
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+        private static extern int cloudExtractNormalIndices(IntPtr input, IntPtr output, [In] int[] indices, int count, int negative);
+
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
         private static extern int cloudProjectOnPlane(IntPtr input, IntPtr output, float a, float b, float c, float d);
 
         /// <summary>Copies the points whose XYZ coordinates are all finite.</summary>
@@ -61,6 +64,20 @@ namespace PclCSharp
             CloudAlgorithmInterop.Apply(input, output,
                 (source, result) => cloudExtractIndices(source, result, selected, selected.Length, negative ? 1 : 0),
                 nameof(ExtractIndices));
+        }
+
+        /// <summary>Extracts normals in the same order as the XYZ overload, or their complement in input order.</summary>
+        public static void ExtractIndices(PointCloudNormal input, PointCloudNormal output, int[] indices, bool negative = false)
+        {
+            if (input == null) throw new ArgumentNullException(nameof(input));
+            if (output == null) throw new ArgumentNullException(nameof(output));
+            if (indices == null) throw new ArgumentNullException(nameof(indices));
+            var selected = indices.Distinct().ToArray();
+            int status = cloudExtractNormalIndices(input.PointCloudNormalPointer, output.PointCloudNormalPointer,
+                selected, selected.Length, negative ? 1 : 0);
+            GC.KeepAlive(input);
+            GC.KeepAlive(output);
+            CloudAlgorithmInterop.CheckStatus(status, nameof(ExtractIndices));
         }
 
         /// <summary>Projects all points onto the plane ax + by + cz + d = 0.</summary>
