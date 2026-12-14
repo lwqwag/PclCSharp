@@ -49,6 +49,7 @@ $installArgs = @(
     "install",
     "pcl[visualization,surface-on-nurbs]:$Triplet",
     "--overlay-triplets=$overlay",
+    "--recurse",
     "--clean-after-build"
 )
 & $vcpkg @installArgs

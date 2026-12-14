@@ -167,6 +167,7 @@ jobs:
         & "$env:VCPKG_ROOT\vcpkg.exe" install "pcl[visualization,surface-on-nurbs]:x64-windows-release" `
             "--overlay-triplets=$env:GITHUB_WORKSPACE/tools/vcpkg/triplets" `
             --no-print-usage `
+            --recurse `
             --clean-buildtrees-after-build `
             --clean-packages-after-build
 
