@@ -1,4 +1,5 @@
 #include "pcl_csharp/cloud_api.h"
+#include "mesh_handle.h"
 
 #include <pcl/PolygonMesh.h>
 #include <pcl/PCLPointCloud2.h>
@@ -16,17 +17,13 @@
 #include <vtkSTLReader.h>
 #include <vtkSTLWriter.h>
 
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
 
 namespace
 {
-    struct MeshHandle
-    {
-        pcl::PolygonMesh mesh;
-    };
-
     bool endsWith(const std::string& value, const char* suffix)
     {
         const std::string tail(suffix);

@@ -79,6 +79,15 @@ namespace PclCSharp
 
         private readonly NativeSafeHandle _handle;
 
+        internal NativeSafeHandle Handle
+        {
+            get
+            {
+                ThrowIfDisposed();
+                return _handle;
+            }
+        }
+
         private PcdFields(NativeSafeHandle handle, int pointCount, PcdField[] fields)
         {
             _handle = handle;
@@ -92,10 +101,16 @@ namespace PclCSharp
         public static PcdFields Load(string path)
         {
             if (path == null) throw new ArgumentNullException(nameof(path));
-            var handle = new NativeSafeHandle(pcdFieldsLoad(path), pcdFieldsDestroy);
+            return FromNative(pcdFieldsLoad(path), path);
+        }
+
+        internal static PcdFields FromNative(IntPtr pointer, string path = null)
+        {
+            var handle = new NativeSafeHandle(pointer, pcdFieldsDestroy);
             if (handle.IsInvalid)
             {
                 handle.Dispose();
+                if (path == null) throw new InvalidOperationException("The PCD filter returned no result.");
                 throw new IOException("Failed to read the PCD header/data: " + path);
             }
 

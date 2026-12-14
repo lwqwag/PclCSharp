@@ -23,11 +23,12 @@ PclCSharp provides .NET bindings for [PCL (Point Cloud Library)](https://pointcl
 | File IO | Read PCD/PLY/TXT point clouds, write PCD/PLY; read/write OBJ/PLY/STL meshes; `PcdFields` reads, adds, updates and removes arbitrary PCD fields and writes them back (intensity, rgb, normals, custom fields) |
 | Filters | non-finite removal, CropBox, random sampling, index extraction, plane projection; uniform/voxel/approximate voxel downsampling; pass-through, statistical/radius outlier removal (with `negative`), sigma filter; field-preserving voxel/statistical/radius/pass-through/CropBox overloads for XYZI/RGB/RGBA/PointNormal; bilateral filtering for XYZI; conditional filtering via PointCondition + Filter.ConditionalRemoval |
 | Features and keypoints | normals (all points, index subsets, integral-image ordered clouds), FPFH (33), PFH (125), SHOT (352), BOARD reference frames; ISS and UniformSampling keypoints |
-| Recognition | `Correspondence`, `GeometricConsistencyGrouping`, `Hough3DGrouping`; ISM: `IsmModel`, `IsmVoteList`, `ImplicitShapeModel.Train/Classify`, `Histogram153` |
+| Recognition | [Keypoint SHOT352 matching, BOARD, Hough / GC grouping and global hypothesis verification](docs/Algorithms.md#shot--board-与对应关系分组), `IsmModel`, `IsmVoteList`, `ImplicitShapeModel.Train/Classify`, `Histogram153` |
 | Registration | ICP, GICP, NDT (initial transform, convergence state, fitness score) |
 | Segmentation and fitting | Ground extraction, region growing, Euclidean clustering, plane/line/sphere RANSAC, normal-based planes and cylinders, [2D/3D circles and cones](docs/Algorithms.md#圆与圆锥拟合) |
-| Surface | MLS smoothing, convex/concave hull |
+| Surface | MLS smoothing, convex/concave hull, [B-spline surface and curve](docs/Algorithms.md#b-样条曲面与曲线) |
 | Geometry | 4×4 rigid transforms, concatenation (XYZ and field-preserving typed overloads), organized clouds, reusable KdTree/Octree indexes, [subset queries](docs/Algorithms.md#子集搜索), voxel search, [octree change detection](docs/Algorithms.md#八叉树变化检测) |
+| [Octree compression](docs/Algorithms.md#八叉树点云压缩) | Stateful lossy XYZ and XYZRGBA encoding and decoding with three profiles, key frames and reset |
 | Visualization | Standalone `PCLVisualizer`, `CloudViewer`, `PCLPlotter` and `RangeImageVisualizer`. Embedded [WPF VtkView](src/managed/PclCSharp.Wpf) for XYZ clouds, range images and .vtk/.vtp PolyData, plus a HelixToolkit sample. |
 
 NuGet packages:
@@ -115,7 +116,7 @@ Managed-only build:
 dotnet build PclCSharp.sln -c Release -p:Platform=x64
 ```
 
-Run the 33 native tests and the managed tests for .NET Framework 4.8 and .NET 8.
+Run the 38 native tests and the managed tests for .NET Framework 4.8 and .NET 8.
 
 ```powershell
 ctest --test-dir build -C Release --output-on-failure -L native
@@ -155,7 +156,7 @@ See [docs/Release.md](docs/Release.md) (currently Chinese).
 - `Filter.ConditionalRemoval` has no `negative` parameter (PCL ConditionalRemoval does not provide one); express the inverse through condition composition.
 - High-level algorithm entry points still use `PointCloudXYZ`; `XYZI` / `RGB` / `RGBA` / `PointNormal` add field-preserving overloads for common filters, while other algorithms need conversion. `PointCloudNormal` has no XYZ coordinates and cannot be filtered geometrically.
 - The `PointCloudXYZ` overload of `PointClouds.Concatenate` merges coordinates only; the `XYZI` / `RGB` / `RGBA` / `Normal` / `PointNormal` overloads preserve their fields.
-- `PcdFields` cannot be used directly as filter/algorithm input; build a `PointCloudXYZ` or a typed container from its fields first.
+- `PcdFields` supports [voxel downsampling and index extraction](docs/Algorithms.md#动态字段滤波) directly. Other algorithms still require typed clouds.
 - Native file IO uses narrow-character paths; non-ASCII paths depend on the system ANSI code page. Use a short path or convert explicitly when strict Unicode paths are required.
 - STL meshes are triangle-only; other polygons are fan-triangulated when saving STL.
 

@@ -28,6 +28,7 @@ $installed = Join-Path $VcpkgRoot "installed\$Triplet"
 $visualizationDll = Join-Path $installed "bin\pcl_visualization.dll"
 $visualizationLib = Join-Path $installed "lib\pcl_visualization.lib"
 $visualizationHeader = Join-Path $installed "include\pcl\visualization\range_image_visualizer.h"
+$nurbsHeader = Join-Path $installed "include\pcl\surface\on_nurbs\fitting_surface_pdm.h"
 
 Write-Step "PCL visualization reinstall"
 Write-Host "  vcpkg   : $vcpkg"
@@ -43,10 +44,10 @@ if (-not $KeepExisting) {
     }
 }
 
-Write-Step "Installing pcl[visualization]"
+Write-Step "Installing pcl[visualization,surface-on-nurbs]"
 $installArgs = @(
     "install",
-    "pcl[visualization]:$Triplet",
+    "pcl[visualization,surface-on-nurbs]:$Triplet",
     "--overlay-triplets=$overlay",
     "--clean-after-build"
 )
@@ -57,7 +58,7 @@ if ($LASTEXITCODE -ne 0) {
 
 Write-Step "Verifying the visualization payload"
 $missing = @()
-foreach ($path in @($visualizationDll, $visualizationLib, $visualizationHeader)) {
+foreach ($path in @($visualizationDll, $visualizationLib, $visualizationHeader, $nurbsHeader)) {
     if (Test-Path $path) {
         Write-Host "  OK  $path"
     }

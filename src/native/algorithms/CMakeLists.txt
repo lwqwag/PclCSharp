@@ -4,16 +4,41 @@ project(PclDll CXX)
 find_package(PCL REQUIRED)
 find_package(VTK REQUIRED COMPONENTS CommonCore CommonDataModel IOGeometry)
 
+# PCL 1.15.1 skips finite model normals and initializes only part of
+# the occlusion depth buffer. Match each faulty expression exactly,
+# leaving installed headers and already corrected PCL versions untouched.
+find_path(PCL_HV_INCLUDE pcl/recognition/impl/hv/hv_go.hpp PATHS ${PCL_INCLUDE_DIRS} NO_DEFAULT_PATH REQUIRED)
+function(pclcsharp_fix_hv name original corrected)
+    set(header "${PCL_HV_INCLUDE}/pcl/recognition/impl/hv/${name}.hpp")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${header}")
+    file(READ "${header}" source)
+    string(FIND "${source}" "${original}" position)
+    if(NOT position EQUAL -1)
+        string(REPLACE "${original}" "${corrected}" source "${source}")
+        file(CONFIGURE OUTPUT "${name}_corrected.hpp" CONTENT "@source@" @ONLY)
+        string(TOUPPER "${name}" flag)
+        set_property(SOURCE cloud_hypotheses.cpp APPEND PROPERTY COMPILE_DEFINITIONS "PCLCSHARP_FIX_${flag}")
+    endif()
+endfunction()
+set_source_files_properties(cloud_hypotheses.cpp PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}")
+pclcsharp_fix_hv(hv_go "if (isNormalFinite((*recog_model->normals_)[i]))"
+    "if (!isNormalFinite((*recog_model->normals_)[i]))")
+pclcsharp_fix_hv(occlusion_reasoning "std::fill_n(depth_, cx * cy,"
+    "std::fill_n(depth_, cx_ * cy_,")
+
 # Source files for the native algorithms DLL
 set(SOURCES
     cloud_features.cpp
     cloud_mesh.cpp
+    cloud_bspline.cpp
     cloud_pcd_fields.cpp
     cloud_conditions.cpp
+    cloud_compression.cpp
     cloud_keypoints.cpp
     cloud_ism.cpp
     cloud_range_image.cpp
     cloud_recognition.cpp
+    cloud_hypotheses.cpp
     cloud_filters.cpp
     cloud_registration.cpp
     cloud_search_index.cpp

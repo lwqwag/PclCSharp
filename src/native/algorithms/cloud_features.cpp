@@ -6,6 +6,7 @@
 #include <pcl/features/pfh.h>
 #include <pcl/features/shot.h>
 #include <pcl/features/normal_3d.h>
+#include <pcl/kdtree/kdtree_flann.h>
 #include <pcl/keypoints/iss_3d.h>
 #include <pcl/search/kdtree.h>
 
@@ -275,104 +276,118 @@ PCL_CSHARP_EXPORT int __stdcall cloudEstimateNormalsIntegral(
     }
 }
 
-namespace
-{
-    using ReferenceFrameCloud = pcl::PointCloud<pcl::ReferenceFrame>;
-
-    ReferenceFrameCloud::Ptr computeBoardFrames(
-        const Cloud::ConstPtr& input, const NormalCloud::Ptr& normals, double radius)
-    {
-        pcl::BOARDLocalReferenceFrameEstimation<pcl::PointXYZ, pcl::Normal, pcl::ReferenceFrame> estimator;
-        estimator.setInputCloud(input);
-        estimator.setInputNormals(normals);
-        estimator.setRadiusSearch(static_cast<float>(radius));
-
-        ReferenceFrameCloud::Ptr frames(new ReferenceFrameCloud);
-        estimator.compute(*frames);
-        return frames;
-    }
-}
-
-PCL_CSHARP_EXPORT int __stdcall cloudComputeBoard(
-    const Cloud* input, const void* normals_pointer, double radius, float* output, int count)
+PCL_CSHARP_EXPORT int __stdcall cloudComputeKeypointFeatures(
+    const Cloud* input, const void* normals_pointer, double radius, const int* indices, int count,
+    float* frames, float* descriptors)
 {
     const auto* normals = static_cast<const NormalCloud*>(normals_pointer);
-    if (!input || !normals || radius <= 0.0 || !std::isfinite(radius) || count < 0 ||
-        input->size() != static_cast<std::size_t>(count) ||
-        normals->size() != input->size() ||
-        (count > 0 && !output) ||
-        !hasFinitePoints(*input))
+    if (!input || !normals || !(radius > 0) || !std::isfinite(radius) || count < 0 ||
+        (!indices && input->size() != static_cast<std::size_t>(count)) ||
+        normals->size() != input->size() || (count && !frames && !descriptors) || !hasFinitePoints(*input))
         return invalid_argument;
-    if (count == 0)
-        return 0;
-
-    try
-    {
-        NormalCloud::Ptr normalCopy(new NormalCloud(*normals));
-        if (!std::all_of(normalCopy->begin(), normalCopy->end(),
-            [](const pcl::Normal& normal) { return pcl::isFinite(normal); }))
-            return invalid_argument;
-
-        const auto frames = computeBoardFrames(view(input), normalCopy, radius);
-        if (frames->size() != input->size())
-            return algorithm_failed;
-
-        for (const auto& frame : *frames)
-        {
-            for (int i = 0; i < 9; ++i)
-                *output++ = frame.rf[i];
-        }
-        return 0;
-    }
-    catch (...)
-    {
-        return algorithm_failed;
-    }
-}
-
-PCL_CSHARP_EXPORT int __stdcall cloudComputeShot352(
-    const Cloud* input, const void* normals_pointer, double radius, float* output, int count)
-{
-    const auto* normals = static_cast<const NormalCloud*>(normals_pointer);
-    if (!input || !normals || radius <= 0.0 || !std::isfinite(radius) || count < 0 ||
-        input->size() != static_cast<std::size_t>(count) ||
-        normals->size() != input->size() ||
-        (count > 0 && !output) ||
-        !hasFinitePoints(*input))
-        return invalid_argument;
-    if (count == 0)
-        return 0;
+    if (!count) return 0;
 
     try
     {
         const auto source = view(input);
-        NormalCloud::Ptr normalCopy(new NormalCloud(*normals));
-        if (!std::all_of(normalCopy->begin(), normalCopy->end(),
-            [](const pcl::Normal& normal) { return pcl::isFinite(normal); }))
-            return invalid_argument;
+        auto selected = std::make_shared<pcl::Indices>();
+        if (indices)
+        {
+            for (int i = 0; i < count; ++i)
+                if (indices[i] < 0 || static_cast<std::size_t>(indices[i]) >= source->size()) return invalid_argument;
+            selected->assign(indices, indices + count);
+        }
+        NormalCloud::ConstPtr normalView(normals, [](const NormalCloud*) {});
+        if (!std::all_of(normals->begin(), normals->end(),
+            [](const pcl::Normal& normal) { return pcl::isFinite(normal); })) return invalid_argument;
 
-        const auto frames = computeBoardFrames(source, normalCopy, radius);
-        if (frames->size() != source->size())
-            return algorithm_failed;
+        // Restrict query rows only. Both estimators search the full cloud.
+        pcl::BOARDLocalReferenceFrameEstimation<pcl::PointXYZ, pcl::Normal, pcl::ReferenceFrame> board;
+        board.setInputCloud(source);
+        board.setInputNormals(normalView);
+        if (indices) board.setIndices(selected);
+        board.setRadiusSearch(radius);
+        auto axes = std::make_shared<pcl::PointCloud<pcl::ReferenceFrame>>();
+        board.compute(*axes);
+        if (axes->size() != static_cast<std::size_t>(count)) return algorithm_failed;
+        if (frames)
+            for (const auto& frame : *axes) frames = std::copy_n(frame.rf, 9, frames);
+        if (!descriptors) return 0;
 
-        pcl::SHOTEstimation<pcl::PointXYZ, pcl::Normal, pcl::SHOT352, pcl::ReferenceFrame> estimator;
-        estimator.setInputCloud(source);
-        estimator.setInputNormals(normalCopy);
-        estimator.setInputReferenceFrames(frames);
-        estimator.setRadiusSearch(static_cast<float>(radius));
-        estimator.setLRFRadius(static_cast<float>(radius));
-
-        pcl::PointCloud<pcl::SHOT352> descriptors;
-        estimator.compute(descriptors);
-        if (descriptors.size() != source->size())
-            return algorithm_failed;
-
-        for (const auto& descriptor : descriptors)
-            output = std::copy_n(descriptor.descriptor, 352, output);
+        pcl::SHOTEstimation<pcl::PointXYZ, pcl::Normal, pcl::SHOT352, pcl::ReferenceFrame> shot;
+        shot.setInputCloud(source);
+        shot.setInputNormals(normalView);
+        if (indices) shot.setIndices(selected);
+        shot.setInputReferenceFrames(axes);
+        shot.setRadiusSearch(radius);
+        shot.setLRFRadius(radius);
+        pcl::PointCloud<pcl::SHOT352> result;
+        shot.compute(result);
+        if (result.size() != axes->size()) return algorithm_failed;
+        for (const auto& descriptor : result)
+            descriptors = std::copy_n(descriptor.descriptor, 352, descriptors);
         return 0;
     }
-    catch (...)
+    catch (...) { return algorithm_failed; }
+}
+
+PCL_CSHARP_EXPORT int __stdcall cloudComputeBoard(
+    const Cloud* input, const void* normals, double radius, float* output, int count)
+{
+    return cloudComputeKeypointFeatures(input, normals, radius, nullptr, count, output, nullptr);
+}
+
+PCL_CSHARP_EXPORT int __stdcall cloudComputeShot352(
+    const Cloud* input, const void* normals, double radius, float* output, int count)
+{
+    return cloudComputeKeypointFeatures(input, normals, radius, nullptr, count, nullptr, output);
+}
+
+PCL_CSHARP_EXPORT int __stdcall cloudMatchShot352(
+    const float* model, int model_count, const float* scene, int scene_count, double max_squared_distance,
+    int* model_rows, int* scene_rows, float* distances)
+{
+    if (model_count < 0 || scene_count < 0 || !(max_squared_distance > 0) || !std::isfinite(max_squared_distance) ||
+        (model_count && !model) || (scene_count && (!scene || !model_rows || !scene_rows || !distances)))
+        return invalid_argument;
+    if (!model_count || !scene_count) return 0;
+    try
     {
-        return algorithm_failed;
+        auto read = [](const float* data, int row, pcl::SHOT352& feature) {
+            const auto* src = data + static_cast<std::size_t>(row) * 352;
+            bool nonzero = false;
+            for (int k = 0; k < 352; ++k)
+            {
+                if (!std::isfinite(src[k])) return false;
+                nonzero |= src[k] != 0;
+                feature.descriptor[k] = src[k];
+            }
+            return nonzero;
+        };
+        auto valid = std::make_shared<pcl::PointCloud<pcl::SHOT352>>();
+        pcl::SHOT352 feature{};
+        std::vector<int> original;
+        for (int i = 0; i < model_count; ++i)
+            if (read(model, i, feature))
+            {
+                original.push_back(i);
+                valid->push_back(feature);
+            }
+        if (valid->empty()) return 0;
+        pcl::KdTreeFLANN<pcl::SHOT352> tree;
+        tree.setInputCloud(valid);
+        pcl::Indices nearest(1);
+        std::vector<float> squared(1);
+        int count = 0;
+        for (int i = 0; i < scene_count; ++i)
+            if (read(scene, i, feature) && tree.nearestKSearch(feature, 1, nearest, squared) == 1 &&
+                squared[0] < max_squared_distance)
+            {
+                model_rows[count] = original[nearest[0]];
+                scene_rows[count] = i;
+                distances[count++] = squared[0];
+            }
+        return count;
     }
+    catch (...) { return algorithm_failed; }
 }

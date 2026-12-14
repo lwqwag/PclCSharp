@@ -48,6 +48,7 @@ namespace PclCSharp
     {
         public const int FpfhBinCount = 33;
         public const int PfhBinCount = 125;
+        public const int ShotBinCount = 352;
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
         private static extern int cloudEstimateNormals(IntPtr input, double radius, [Out] float[] output, int count);
@@ -74,12 +75,8 @@ namespace PclCSharp
             int depthDependent, [Out] float[] output, int count);
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-        private static extern int cloudComputeBoard(
-            IntPtr input, IntPtr normals, double radius, [Out] float[] output, int count);
-
-        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-        private static extern int cloudComputeShot352(
-            IntPtr input, IntPtr normals, double radius, [Out] float[] output, int count);
+        private static extern int cloudComputeKeypointFeatures(IntPtr input, IntPtr normals, double radius,
+            [In] int[] indices, int count, [Out] float[] frames, [Out] float[] descriptors);
 
         /// <summary>Estimates a normal and curvature for each point, in input order.</summary>
         /// <remarks>PCL returns NaN components where a neighborhood cannot define a normal.</remarks>
@@ -202,25 +199,62 @@ namespace PclCSharp
             }
         }
 
-        /// <summary>Computes BOARD local reference frames for every point.</summary>
+        /// <summary>Computes BOARD reference frames for the full cloud.</summary>
+        public static ReferenceFrame[] ComputeBoardReferenceFrames(PointCloudXYZ cloud, PointCloudNormal normals, double radius)
+            => ComputeLocalFeatures(cloud, normals, radius, null, true, false, out _);
+
+        /// <summary>Computes BOARD in index order with the full cloud as search surface.</summary>
         public static ReferenceFrame[] ComputeBoardReferenceFrames(
-            PointCloudXYZ cloud, PointCloudNormal normals, double radius)
+            PointCloudXYZ cloud, PointCloudNormal normals, double radius, int[] indices)
+            => ComputeLocalFeatures(cloud, normals, radius, indices ?? throw new ArgumentNullException(nameof(indices)),
+                true, false, out _);
+
+        /// <summary>Computes a 352-bin SHOT descriptor per point using BOARD reference frames.</summary>
+        public static float[] ComputeShot352(PointCloudXYZ cloud, PointCloudNormal normals, double radius)
         {
-            if (cloud == null) throw new ArgumentNullException(nameof(cloud));
+            ComputeLocalFeatures(cloud, normals, radius, null, false, true, out var descriptors);
+            return descriptors;
+        }
+
+        /// <summary>Computes SHOT rows in index order with the full cloud as search surface.</summary>
+        public static float[] ComputeShot352(PointCloudXYZ cloud, PointCloudNormal normals, double radius, int[] indices)
+        {
+            ComputeLocalFeatures(cloud, normals, radius, indices ?? throw new ArgumentNullException(nameof(indices)),
+                false, true, out var descriptors);
+            return descriptors;
+        }
+
+        /// <summary>Returns SHOT descriptors and the BOARD frames used for them, in index order.</summary>
+        public static float[] ComputeShot352(PointCloudXYZ cloud, PointCloudNormal normals, double radius,
+            int[] indices, out ReferenceFrame[] frames)
+        {
+            frames = ComputeLocalFeatures(cloud, normals, radius, indices ?? throw new ArgumentNullException(nameof(indices)),
+                true, true, out var descriptors);
+            return descriptors;
+        }
+
+        private static ReferenceFrame[] ComputeLocalFeatures(PointCloudXYZ cloud, PointCloudNormal normals,
+            double radius, int[] indices, bool returnFrames, bool returnShot, out float[] descriptors)
+        {
+            var input = CloudAlgorithmInterop.GetPointer(cloud, nameof(cloud));
             if (normals == null) throw new ArgumentNullException(nameof(normals));
             CloudAlgorithmInterop.Positive(radius, nameof(radius));
-            if (double.IsInfinity(radius))
-                throw new ArgumentOutOfRangeException(nameof(radius));
-            if (normals.Size != cloud.Size)
-                throw new ArgumentException("The normal cloud must match the input cloud size.", nameof(normals));
-
-            var input = CloudAlgorithmInterop.GetPointer(cloud, nameof(cloud));
-            var count = cloud.Size;
-            var values = new float[checked(count * 9)];
-            var status = cloudComputeBoard(input, normals.PointCloudNormalPointer, radius, values, count);
+            int size = cloud.Size;
+            if (normals.Size != size)
+                throw new ArgumentException("Provide one normal per full-cloud point.", nameof(normals));
+            if (indices != null)
+                foreach (int i in indices)
+                    if (i < 0 || i >= size) throw new ArgumentOutOfRangeException(nameof(indices));
+            int count = indices?.Length ?? size;
+            descriptors = returnShot ? new float[checked(count * ShotBinCount)] : null;
+            if (count == 0) return Array.Empty<ReferenceFrame>();
+            var values = returnFrames ? new float[checked(count * 9)] : null;
+            int status = cloudComputeKeypointFeatures(input, normals.PointCloudNormalPointer, radius, indices,
+                count, values, descriptors);
             GC.KeepAlive(cloud);
             GC.KeepAlive(normals);
-            CloudAlgorithmInterop.CheckStatus(status, nameof(ComputeBoardReferenceFrames));
+            CloudAlgorithmInterop.CheckStatus(status, returnShot ? nameof(ComputeShot352) : nameof(ComputeBoardReferenceFrames));
+            if (!returnFrames) return Array.Empty<ReferenceFrame>();
 
             var frames = new ReferenceFrame[count];
             for (var i = 0; i < count; ++i)
@@ -232,28 +266,6 @@ namespace PclCSharp
                     values[offset + 6], values[offset + 7], values[offset + 8]);
             }
             return frames;
-        }
-
-        /// <summary>Computes a 352-bin SHOT descriptor per point; BOARD reference frames are computed internally.</summary>
-        public static float[] ComputeShot352(PointCloudXYZ cloud, PointCloudNormal normals, double radius)
-        {
-            if (cloud == null) throw new ArgumentNullException(nameof(cloud));
-            if (normals == null) throw new ArgumentNullException(nameof(normals));
-            CloudAlgorithmInterop.Positive(radius, nameof(radius));
-            if (double.IsInfinity(radius))
-                throw new ArgumentOutOfRangeException(nameof(radius));
-            if (normals.Size != cloud.Size)
-                throw new ArgumentException("The normal cloud must match the input cloud size.", nameof(normals));
-
-            var input = CloudAlgorithmInterop.GetPointer(cloud, nameof(cloud));
-            var count = cloud.Size;
-            var descriptors = new float[checked(count * 352)];
-            var status = cloudComputeShot352(
-                input, normals.PointCloudNormalPointer, radius, descriptors, count);
-            GC.KeepAlive(cloud);
-            GC.KeepAlive(normals);
-            CloudAlgorithmInterop.CheckStatus(status, nameof(ComputeShot352));
-            return descriptors;
         }
 
         private static PointNormal[] ToPointNormals(float[] values, int count)

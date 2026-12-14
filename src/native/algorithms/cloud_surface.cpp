@@ -1,11 +1,14 @@
 #include "cloud_algorithms.h"
 
+#include <cmath>
 #include <limits>
 #include <memory>
+#include <pcl/common/io.h>
 #include <pcl/search/kdtree.h>
 #include <pcl/surface/concave_hull.h>
 #include <pcl/surface/convex_hull.h>
 #include <pcl/surface/mls.h>
+#include <type_traits>
 #include <vector>
 
 using namespace pcl_csharp;
@@ -95,24 +98,42 @@ PCL_CSHARP_EXPORT int __stdcall cloudCopyHullFace(const HullFaces* faces, int in
     return 0;
 }
 
+namespace
+{
+    template <typename PointOut>
+    int smoothCloud(const Cloud* input, pcl::PointCloud<PointOut>* output, double radius, int polynomial_order)
+    {
+        // PCL multiplies (order + 1) * (order + 2) using a signed int.
+        if (!input || !output || !std::isfinite(radius) || radius <= 0 ||
+            polynomial_order < 1 || polynomial_order > 46339 || !hasFinitePoints(*input))
+            return invalid_argument;
+
+        return writeCloud(input, output, [&](const Cloud::ConstPtr& source, pcl::PointCloud<PointOut>& result)
+        {
+            if (source->empty())
+            {
+                pcl::copyPointCloud(*source, result);
+                return;
+            }
+
+            pcl::MovingLeastSquares<pcl::PointXYZ, PointOut> smoother;
+            smoother.setInputCloud(source);
+            smoother.setSearchRadius(radius);
+            smoother.setPolynomialOrder(polynomial_order);
+            smoother.setComputeNormals(std::is_same<PointOut, pcl::PointNormal>::value);
+            smoother.process(result);
+        });
+    }
+}
+
 PCL_CSHARP_EXPORT int __stdcall cloudMovingLeastSquares(
     const Cloud* input, Cloud* output, double radius, int polynomial_order)
 {
-    if (!input || !hasFinitePoints(*input))
-        return invalid_argument;
+    return smoothCloud(input, output, radius, polynomial_order);
+}
 
-    return writeCloud(input, output, [&](const Cloud::ConstPtr& source, Cloud& result)
-    {
-        if (source->empty())
-        {
-            result = *source;
-            return;
-        }
-
-        pcl::MovingLeastSquares<pcl::PointXYZ, pcl::PointXYZ> smoother;
-        smoother.setInputCloud(source);
-        smoother.setSearchRadius(radius);
-        smoother.setPolynomialOrder(polynomial_order);
-        smoother.process(result);
-    });
+PCL_CSHARP_EXPORT int __stdcall cloudMovingLeastSquaresWithNormals(
+    const Cloud* input, pcl::PointCloud<pcl::PointNormal>* output, double radius, int polynomial_order)
+{
+    return smoothCloud(input, output, radius, polynomial_order);
 }

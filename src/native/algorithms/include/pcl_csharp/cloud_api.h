@@ -53,6 +53,26 @@ PCL_CSHARP_EXPORT int __stdcall hough3DGrouping(
     int* cluster_offsets, int offset_capacity,
     int* cluster_query, int* cluster_match, float* cluster_distances, int correspondence_capacity,
     float* transforms, int transform_capacity);
+PCL_CSHARP_EXPORT int __stdcall cloudComputeKeypointFeatures(
+    const pcl_csharp::Cloud* input, const void* normals, double radius, const int* indices, int count,
+    float* frames, float* descriptors);
+PCL_CSHARP_EXPORT int __stdcall cloudMatchShot352(
+    const float* model, int model_count, const float* scene, int scene_count, double max_squared_distance,
+    int* model_rows, int* scene_rows, float* distances);
+PCL_CSHARP_EXPORT int __stdcall hough3DGroupingWithFrames(
+    const pcl_csharp::Cloud* model, const float* model_frames,
+    const pcl_csharp::Cloud* scene, const float* scene_frames,
+    const int* query, const int* match, const float* distances, int correspondence_count,
+    double bin_size, double hough_threshold,
+    int* cluster_offsets, int offset_capacity,
+    int* cluster_query, int* cluster_match, float* cluster_distances, int correspondence_capacity,
+    float* transforms, int transform_capacity);
+PCL_CSHARP_EXPORT int __stdcall cloudVerifyHypotheses(
+    const pcl_csharp::Cloud* scene, const pcl_csharp::Cloud* const* aligned, int count,
+    float resolution, float inlier, float normal_radius, float occlusion_threshold, int occlusion,
+    float regularizer, float clutter_radius, float clutter_regularizer, int detect_clutter,
+    float occupancy_resolution, unsigned char* mask);
+
 PCL_CSHARP_EXPORT int __stdcall geometricConsistencyGrouping(
     const pcl_csharp::Cloud* model, const pcl_csharp::Cloud* scene,
     const int* query, const int* match, const float* distances, int correspondence_count,
@@ -162,6 +182,8 @@ PCL_CSHARP_EXPORT int __stdcall cloudHullFaceSize(const pcl_csharp::HullFaces* f
 PCL_CSHARP_EXPORT int __stdcall cloudCopyHullFace(const pcl_csharp::HullFaces* faces, int index, int* output, int count);
 PCL_CSHARP_EXPORT int __stdcall cloudMovingLeastSquares(
     const pcl_csharp::Cloud* input, pcl_csharp::Cloud* output, double radius, int polynomial_order);
+PCL_CSHARP_EXPORT int __stdcall cloudMovingLeastSquaresWithNormals(
+    const pcl_csharp::Cloud* input, pcl::PointCloud<pcl::PointNormal>* output, double radius, int polynomial_order);
 
 PCL_CSHARP_EXPORT int __stdcall cloudTransform(
     const pcl_csharp::Cloud* input, pcl_csharp::Cloud* output, const float* transform);
@@ -188,6 +210,15 @@ PCL_CSHARP_EXPORT int __stdcall octreeIndexRadiusSearch(
 PCL_CSHARP_EXPORT int __stdcall octreeIndexVoxelSearch(
     void* index, float x, float y, float z, int* out_indices, int capacity);
 
+/* Online octree codec. Encoded bytes are borrowed until the next encode/reset/destroy. */
+PCL_CSHARP_EXPORT void* __stdcall octreeCodecCreate(int profile, int decoder);
+PCL_CSHARP_EXPORT void __stdcall octreeCodecDestroy(void* codec);
+PCL_CSHARP_EXPORT void __stdcall octreeCodecReset(void* codec);
+PCL_CSHARP_EXPORT int __stdcall octreeCodecEncode(void* codec, const void* input, int rgba,
+    const char** bytes, int* key_frame);
+PCL_CSHARP_EXPORT int __stdcall octreeCodecDecode(void* codec, const char* bytes, int length,
+    void* output, int rgba);
+
 /* First frame establishes the baseline. Each subsequent update replaces it. */
 PCL_CSHARP_EXPORT void* __stdcall octreeChangeCreate(double resolution);
 PCL_CSHARP_EXPORT void __stdcall octreeChangeDestroy(void* detector);
@@ -198,6 +229,10 @@ PCL_CSHARP_EXPORT int __stdcall octreeChangeUpdate(void* detector, const pcl_csh
 /* PCD field reader (lightweight PCLPointCloud2 view). */
 PCL_CSHARP_EXPORT void* __stdcall pcdFieldsLoad(const char* path);
 PCL_CSHARP_EXPORT void __stdcall pcdFieldsDestroy(void* handle);
+PCL_CSHARP_EXPORT int __stdcall pcdFieldsExtractIndices(
+    void* handle, const int* indices, int count, int negative, void** output);
+PCL_CSHARP_EXPORT int __stdcall pcdFieldsVoxelDownSample(
+    void* handle, double leaf_size, const int* preserve_fields, int preserve_count, void** output);
 PCL_CSHARP_EXPORT int __stdcall pcdFieldsPointCount(void* handle);
 PCL_CSHARP_EXPORT int __stdcall pcdFieldsFieldCount(void* handle);
 PCL_CSHARP_EXPORT int __stdcall pcdFieldsFieldInfo(
@@ -242,6 +277,21 @@ PCL_CSHARP_EXPORT int __stdcall meshSave(void* handle, const char* path, int bin
 PCL_CSHARP_EXPORT int __stdcall meshVertexCount(void* handle);
 PCL_CSHARP_EXPORT int __stdcall meshCopyVertices(void* handle, float* xyz, int capacity);
 PCL_CSHARP_EXPORT int __stdcall meshCopyVerticesToCloud(void* handle, pcl::PointCloud<pcl::PointXYZ>* output);
+PCL_CSHARP_EXPORT void* __stdcall meshFitBSplineSurface(
+    const pcl::PointCloud<pcl::PointXYZ>* input,
+    int order, int refinement, int iterations, int mesh_resolution,
+    double interior_smoothness, double interior_weight,
+    double boundary_smoothness, double boundary_weight);
+PCL_CSHARP_EXPORT void* __stdcall meshFitTrimmedBSplineSurface(
+    const pcl::PointCloud<pcl::PointXYZ>* input,
+    int order, int refinement, int iterations, int mesh_resolution,
+    double interior_smoothness, double interior_weight,
+    double boundary_smoothness, double boundary_weight);
+PCL_CSHARP_EXPORT int __stdcall surfaceFitBSplineCurve2D(
+    const pcl::PointCloud<pcl::PointXYZ>* input,
+    int order, int control_points, int method, double smoothness, double r_scale,
+    int samples, float* output, int capacity);
+
 PCL_CSHARP_EXPORT void* __stdcall meshGreedyProjection(
     const pcl::PointCloud<pcl::PointXYZ>* input,
     const pcl::PointCloud<pcl::Normal>* normals,

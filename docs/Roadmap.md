@@ -35,17 +35,49 @@ Windows x64 Release 构建通过，33 个原生用例全部通过。WPF 示例�
 
 WPF 固定样例中，二维圆和三维圆拟合半径均为 0.3999 m，各检出 128 个内点。圆锥半角为 30.00°，检出 3,072 个内点。
 
+## 已实现，待发布
+
+### P4 · 动态字段滤波
+
+- [x] **[动态字段滤波](Algorithms.md#动态字段滤波)**（09/2、09/5）。`Filter.VoxelDownSample` 和 `Filter.ExtractIndices` 直接接收并返回 `PcdFields`。索引提取按行复制原始字节。体素内连续浮点字段取均值，整数、标识和打包颜色沿用首个有效点，可指定其他保留字段。
+
+2026-12-13 在 Windows x64 上通过 34 个原生用例及 .NET Framework 4.8、.NET 8 回归。[算法测试](../tests/AlgorithmSmoke/Program.cs)默认生成样本。另用 `table_scene_lms400_downsampled.pcd` 和 0.02 体素边长实测，41,049 点降为 11,598 点，再按索引提取两行。两份结果保存为二进制 PCD 后回读，`x y z intensity distance sid` 六个字段的类型、分量数和字节均与保存前一致。
+
+### P5 · MLS 同步输出法线
+
+- [x] **[MLS 平滑与法线估计](Algorithms.md#mls-平滑与法线估计)**（11/1）。`Surface.MovingLeastSquares` 新增 `PointCloudPointNormal` 输出重载，保留 XYZ 版本。每个结果点同时含平滑坐标、法线和曲率。
+
+2026-12-13 在 Windows x64 上通过 35 个原生用例和双框架算法测试。带噪平面上两种重载的平滑坐标一致，曲率有非零值。倾斜平面样本保留 81 个点，跳过 1 个孤立点，法线与理论方向平行，曲率接近零。
+
+### P6 · 八叉树压缩
+
+- [x] **[八叉树点云压缩](Algorithms.md#八叉树点云压缩)**（03/1、03/3）。支持已有 XYZ、XYZRGBA 点云的有状态编解码、三档精度、自动关键帧及重置。覆盖坐标误差、颜色量化、帧间点数变化、空间范围扩大、截断、损坏、乱序及关键帧恢复。未引入设备采集。
+
+2026-12-13 在 Windows x64 上通过 36 个原生用例和 .NET Framework 4.8、.NET 8 本地 NuGet 安装测试。用 `table_scene_lms400_downsampled.pcd` 的 41,049 个 XYZ 点验证，原始三个 Float32 分量共 492,588 字节。下表包含每帧 24 字节封装，第二帧重复第一帧输入，动态场景的压缩大小会随内容变化。
+
+| 配置 | 关键帧（字节） | 重复帧（字节） | 恢复点数 |
+| --- | ---: | ---: | ---: |
+| Low | 12,685 | 1,134 | 29,389 |
+| Medium | 33,517 | 21,966 | 41,049 |
+| High | 119,033 | 107,482 | 41,049 |
+
+### P7 · SHOT 匹配与候选位姿验证
+
+- [x] **[真实 SHOT 匹配](Algorithms.md#shot--board-与对应关系分组)**（13/1）。按 `UniformSamplingIndices` 的索引顺序计算 SHOT352 和 BOARD，在完整点云中搜索邻域。`Recognition.MatchShot352` 跳过无效描述子，按平方距离筛选，返回模型和场景关键点行号。Hough 可复用同一批 BOARD 参考系。
+- [x] **候选位姿验证**（13/3）。`Recognition.GlobalHypothesesVerification` 接收 ICP 对齐后的点云，支持内点、法线、遮挡、杂波及占用网格参数，按候选顺序返回布尔掩码。
+
+2026-12-13 在 Windows x64 上通过 38 个原生用例、.NET Framework 4.8 与 .NET 8 回归及本地 NuGet 安装测试。[识别测试](../tests/AlgorithmSmoke/Program.cs) 在 957 点模型与另含 132 个杂波点的场景中得到 188 对匹配。GC 和 Hough 各输出一个候选，均通过位姿误差检查。已知变换只用于生成场景和评分。GHV 保留了 ICP 精配准结果和前景部分遮挡下的正确候选，拒绝了偏移候选。
+
+本机 PCL 1.15.1 的 GHV 会跳过有效模型法线，遮挡计算只初始化部分深度缓冲区。[原生构建脚本](../src/native/algorithms/CMakeLists.txt) 匹配到对应源码时在构建目录生成修正版头文件，仅用于候选验证，保留系统安装原样。
+
+### P8 · B 样条曲面与曲线
+
+- [x] **[B 样条曲面与曲线](Algorithms.md#b-样条曲面与曲线)**（11/4、11/5）。`Surface.FitBSplineSurface` / `FitTrimmedBSplineSurface` 返回 `PolygonMesh`，`FitBSplineCurve2D` 返回采样曲线点云，支持 `Pdm` / `Tdm` / `Sdm` / `Apdm` / `Asdm`。PCL 1.15.1 未导出 `FittingCurve2dATDM`，未封装 `Atdm`。
+- 构建脚本和 CI 改为安装 `pcl[visualization,surface-on-nurbs]`，缓存键同步更新。新增原生 CTest `bspline`；本地使用 PCL 源码构建的 `pcl_surface` 直接调用验证：曲面 8,192 三角面、修剪曲面 5,352 三角面、曲线 64 个采样点。
+
 ## 后续批次
 
-### 点云处理与搜索
-- [ ] **动态字段滤波**（09/2、09/5）。复用 [PcdFields 已持有的 PCLPointCloud2](../src/native/algorithms/cloud_pcd_fields.cpp)，先提供体素下采样和索引提取。用含 `intensity`、`distance`、`sid` 的 PCD 验证保存再读。提取时逐字节保留字段，体素合并时明确浮点与离散标识字段的处理规则，不能静默丢字段。
-- [ ] **MLS 同步输出法线**（11/1）。给 `Surface.MovingLeastSquares` 增加 `PointCloudPointNormal` 输出重载，保留 XYZ 版本。用平面样本核对输出坐标、法线方向和曲率。
-- [ ] **八叉树压缩**（03/1、03/3 合并）。独立于相机采集，先用录制或合成的 XYZ、XYZRGBA 多帧输入，提供带状态的编码、解码和重置。按压缩配置验证几何误差、颜色、关键帧恢复和截断数据处理，单独说明有损字段。
-
 ### 特征、识别与配准
-
-- [ ] **真实 SHOT 匹配**（13/1）。复用 `UniformSamplingIndices`，让 SHOT352 和 BOARD 在关键点上计算、在完整点云上搜索邻域。增加描述子最近邻匹配，过滤无效描述子，明确平方距离阈值及模型、场景索引方向。用带杂波的已知位姿场景验证 Hough/GC，真值仅用于评分。
-- [ ] **候选位姿验证**（13/3，接续 SHOT 匹配）。在 ICP 精配准后调用 `GlobalHypothesesVerification`，开放内点、遮挡和杂波参数。返回与候选顺序一致的布尔掩码，验证正确、错误及部分遮挡的候选。
 - [ ] **无初值粗配准**（14/5）。优先封装 `SampleConsensusPrerejective`，复用 FPFH，开放采样数、候选近邻数、相似度、对应距离和内点比例。用大初始偏差验证粗配准接 ICP 的位姿误差，并覆盖低重叠失败。SAC-IA 单独评估，不合并两种算法的参数。
 - [ ] **多帧增量配准**（14/2）。增加 `IterativeClosestPointNonLinear` 和曲率权重，先验证两帧配准，再验证至少三帧累计到首帧坐标系。记录变换方向、乘法顺序和失败帧处理，失败不更新累计位姿。
 - [ ] **并行特征估计**（13/1、14/5）。为法线、FPFH、SHOT 提供可选 OpenMP 路径。验证线程数设置、无 OpenMP 时的行为和与串行结果的数值偏差，记录固定数据集耗时后再决定默认值。
@@ -60,7 +92,6 @@ WPF 固定样例中，二维圆和三维圆拟合半径均为 0.3999 m，各检�
 
 | 清单条目 | 处理决定 |
 | --- | --- |
-| B 样条曲面与曲线（11/4、11/5） | 当前构建关闭 `BUILD_surface_on_nurbs`。先验证 Windows x64 构建、依赖分发和最小拟合样例，再决定是否作为可选组件。 |
 | 跟踪（07）、SIFT、Harris | 跟踪章节只有外部项目链接，两个关键点算法也没有对应的教程用例。待明确输入、预期结果与数据集后再排期。 |
 | 第 15 章的 WPF 集成 | 库内已有 [VtkView 点云与深度图示例](Algorithms.md#vtkview)及[独立窗口测试](../tests/VisualizationSmoke)。PclSharpDemo 接入控件属于该演示仓库的工作。原生渲染线程回调暂缓，先明确线程归属与释放规则。 |
 | ISM、边界特征、贪婪三角化 | 当前版本已有相应接口和[原生测试](../tests/native/cloud_tests.cpp)，不重复排期。 |

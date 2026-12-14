@@ -30,15 +30,15 @@ namespace pcl_csharp
         });
     }
 
-    template <typename Algorithm>
-    int writeCloud(const Cloud* input, Cloud* output, Algorithm algorithm)
+    template <typename PointOut, typename Algorithm>
+    int writeCloud(const Cloud* input, pcl::PointCloud<PointOut>* output, Algorithm algorithm)
     {
         if (!input || !output)
             return invalid_argument;
 
         try
         {
-            Cloud result;
+            pcl::PointCloud<PointOut> result;
             algorithm(view(input), result);
             *output = std::move(result);
             return 0;

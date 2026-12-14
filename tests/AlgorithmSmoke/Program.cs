@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using PclCSharp;
 using PointCloudSharp;
@@ -17,14 +18,239 @@ internal static class Program
         throw new InvalidOperationException("Expected " + typeof(T).Name);
     }
 
-    private static void Main()
+    private static void Main(string[] args)
     {
+        TestRecognition();
+        TestMlsNormals();
+        TestPcdFilters();
+        if (args.Length > 0) TestTableScene(args[0]);
         TestNormalSegmentation();
         TestRoundModels();
         TestSubsets();
         TestOctreeChanges();
+        TestOctreeCompression();
         TestNarfBufferGrowth();
         Console.WriteLine("Algorithm tests passed on " + Environment.Version);
+    }
+
+    private static void TestRecognition()
+    {
+        using var model = new PointCloudXYZ();
+        using var scene = new PointCloudXYZ();
+        using var partial = new PointCloudXYZ();
+        using var wrong = new PointCloudXYZ();
+        // Asymmetric relief with a second, unrelated patch in the scene.
+        for (int i = -16; i <= 16; ++i)
+            for (int j = -14; j <= 14; ++j)
+            {
+                double x = .01 * (i + .2 + .04 * Math.Cos(i + j));
+                double y = .01 * (j + .3 + .05 * Math.Sin(i - j));
+                double z = 1 + .02 * Math.Sin(32 * x + 11 * y) + .013 * Math.Cos(47 * y - 9 * x)
+                    + .01 * Math.Sin(90 * x * y + 17 * x);
+                model.Push(x, y, z);
+                scene.Push(.12 - y, x - .06, z);
+                // A foreground strip hides part of the model along the same camera rays.
+                double scale = i > -10 ? 1 : .8;
+                partial.Push(scale * (.12 - y), scale * (x - .06), scale * z);
+                wrong.Push(x - .45, y, z);
+            }
+        for (int i = 0; i < 12; ++i)
+            for (int j = 0; j < 11; ++j) scene.Push(.4 + .01 * i, .01 * j, 1.1 + .008 * Math.Sin(i * .7 + j));
+
+        var mi = Keypoints.UniformSamplingIndices(model, .03);
+        var si = Keypoints.UniformSamplingIndices(scene, .03);
+        using var mn = Features.EstimateNormalCloudKSearch(model, 16);
+        using var sn = Features.EstimateNormalCloudKSearch(scene, 16);
+        var md = Features.ComputeShot352(model, mn, .065, mi, out var mf);
+        var sd = Features.ComputeShot352(scene, sn, .065, si, out var sf);
+        Require(md.Length == mi.Length * 352 && sf.Length == si.Length, "Keypoint features");
+        var reordered = Features.ComputeShot352(model, mn, .065, new[] { mi[23], mi[7] });
+        Require(reordered.Take(352).SequenceEqual(md.Skip(23 * 352).Take(352)) &&
+            reordered.Skip(352).SequenceEqual(md.Skip(7 * 352).Take(352)), "Descriptor row order");
+        var axes = Features.ComputeBoardReferenceFrames(model, mn, .065, new[] { mi[23], mi[7] });
+        Require(axes.Length == 2 && axes[0].Equals(mf[23]) && axes[1].Equals(mf[7]), "BOARD row order");
+        var matches = Recognition.MatchShot352(md, sd, .20);
+        Require(matches.Length > 10 && matches.All(c => c.QueryIndex < mi.Length && c.MatchIndex < si.Length &&
+            c.Distance < .20), "Descriptor matches");
+        using var mk = new PointCloudXYZ();
+        using var sk = new PointCloudXYZ();
+        Filter.ExtractIndices(model, mk, mi);
+        Filter.ExtractIndices(scene, sk, si);
+        var gc = Recognition.GeometricConsistencyGrouping(mk, sk, matches, .015, 5);
+        var hough = Recognition.Hough3DGrouping(mk, mf, sk, sf, matches, .025, 5);
+        Console.WriteLine($"SHOT {mi.Length}/{si.Length} keypoints, {matches.Length} matches, GC {gc.Clusters.Length}, Hough {hough.Clusters.Length}");
+        // Select by cluster support alone. Ground truth is used only for scoring.
+        float[] Strongest(GroupingResult groups)
+        {
+            Require(groups.Clusters.Length > 0, "Missing pose");
+            int best = Enumerable.Range(0, groups.Clusters.Length).OrderByDescending(i => groups.Clusters[i].Length).First();
+            return groups.Transformations[best];
+        }
+        // Rotation error follows from trace(R_expected^T * R).
+        bool Correct(float[] t) => (t[4] - t[1] + t[10] - 1) / 2 > Math.Cos(.06) &&
+            Math.Abs(t[3] - .12) < .03 && Math.Abs(t[7] + .06) < .03 && Math.Abs(t[11]) < .03;
+        var guess = Strongest(gc);
+        Require(Correct(guess) && Correct(Strongest(hough)), "Model-to-scene pose");
+        using var refined = new PointCloudXYZ();
+        var fit = Registration.IterativeClosestPoint(model, scene, refined, .025, initialTransform: guess);
+        Require(fit.Converged && Correct(fit.Transformation), "ICP refinement");
+        var keep = Recognition.GlobalHypothesesVerification(scene, new[] { wrong, refined });
+        Require(keep.SequenceEqual(new[] { false, true }), "Hypothesis order " + string.Join(",", keep));
+        var visible = Recognition.GlobalHypothesesVerification(partial, new[] { refined, wrong }, useOcclusion: true);
+        Require(visible.SequenceEqual(new[] { true, false }), "Partially visible hypothesis " + string.Join(",", visible));
+        Expect<ArgumentOutOfRangeException>(() => Features.ComputeShot352(model, mn, .05, new[] { model.Size }));
+        Expect<ArgumentException>(() => Recognition.MatchShot352(new float[7], sd));
+        Expect<ArgumentOutOfRangeException>(() => Recognition.GlobalHypothesesVerification(scene, new[] { refined }, normalRadius: 0));
+        Require(Recognition.GlobalHypothesesVerification(scene, Array.Empty<PointCloudXYZ>()).Length == 0, "No candidates");
+    }
+
+    private static void TestMlsNormals()
+    {
+        using var input = new PointCloudXYZ();
+        using var xyz = new PointCloudXYZ();
+        using var output = new PointCloudPointNormal();
+        for (int x = -4; x <= 4; ++x)
+            for (int y = -4; y <= 4; ++y)
+                input.Push(x * .125, y * .125, 1 + x * .0625 - y * .03125);
+        input.Push(10, 10, 10);
+        Surface.MovingLeastSquares(input, xyz, radius: .45);
+        Surface.MovingLeastSquares(input, output, radius: .45);
+        Require(output.Size == 81 && xyz.Size == output.Size && input.Size == 82, "MLS isolated point");
+        using var positions = output.ToXyz();
+        using var normals = output.GetNormals();
+        Require(positions.Size == output.Size && normals.Size == output.Size, "MLS split sizes");
+        for (int i = 0; i < output.Size; ++i)
+        {
+            var p = output[i];
+            var q = xyz[i];
+            var n = normals[i];
+            Require(Math.Abs(p.X - q.X) < 1e-5 && Math.Abs(p.Y - q.Y) < 1e-5 &&
+                Math.Abs(p.Z - q.Z) < 1e-5 && positions[i].Z == p.Z, "MLS smoothed position");
+            var dot = (-2 * p.NormalX + p.NormalY + 4 * p.NormalZ) / Math.Sqrt(21);
+            Require(Math.Abs(Math.Abs(dot) - 1) < 1e-4 && Math.Abs(p.Curvature) < 1e-5 &&
+                n.NormalX == p.NormalX && n.NormalY == p.NormalY && n.NormalZ == p.NormalZ &&
+                n.Curvature == p.Curvature, "MLS normal and curvature");
+        }
+        Expect<ArgumentOutOfRangeException>(() => Surface.MovingLeastSquares(input, output, double.NaN));
+        Expect<ArgumentOutOfRangeException>(() => Surface.MovingLeastSquares(input, output, .45, 0));
+        Expect<ArgumentNullException>(() => Surface.MovingLeastSquares(input, (PointCloudPointNormal)null, .45));
+        input.Push(double.NaN, 0, 0);
+        Expect<ArgumentException>(() => Surface.MovingLeastSquares(input, output, .45));
+        Require(output.Size == 81, "Invalid MLS input changed output");
+        input.Clear();
+        Surface.MovingLeastSquares(input, output, .45);
+        Require(output.Size == 0, "MLS empty input");
+        output.Dispose();
+        Expect<ObjectDisposedException>(() => Surface.MovingLeastSquares(input, output, .45));
+    }
+
+    private static void CheckRoundTrip(PcdFields cloud)
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            cloud.Save(file, binary: true);
+            using var loaded = PcdFields.Load(file);
+            Require(loaded.PointCount == cloud.PointCount && loaded.Fields.Length == cloud.Fields.Length, "PCD shape");
+            foreach (var field in cloud.Fields)
+            {
+                var copy = loaded.FindField(field.Name);
+                Require(field.Count == copy.Count && field.DataType == copy.DataType &&
+                    cloud.GetFieldBytes(field.Name).SequenceEqual(loaded.GetFieldBytes(field.Name)), "PCD " + field.Name);
+            }
+        }
+        finally { File.Delete(file); }
+    }
+
+    private static void TestPcdFilters()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path,
+                "VERSION 0.7\nFIELDS x y z intensity distance sid\nSIZE 4 4 4 4 4 4\nTYPE F F F F F F\n" +
+                "COUNT 1 1 1 1 1 1\nWIDTH 3\nHEIGHT 1\nVIEWPOINT 1 2 3 1 0 0 0\nPOINTS 3\nDATA ascii\n" +
+                "0.25 0 0 5 2 99\n0.75 0 0 7 4 55\n2 1 1 20 8 66\n");
+            using var input = PcdFields.Load(path);
+            input.SetIntField("tag", new[] { 3, 7, 5 }, PcdFields.UInt8);
+            input.SetFloatField("channel", new float[] { 100, 200, 300 });
+            var vector = new[] { 1.0, double.NaN, 7.0, 8.0, 9.0, 10.0 };
+            byte[] bytes = new byte[vector.Length * sizeof(double)];
+            Buffer.BlockCopy(vector, 0, bytes, 0, bytes.Length);
+            input.SetField("features", bytes, PcdFields.Float64, 2);
+            input.SetField("rgb", new byte[] { 0, 1, 2, 0, 1, 2, 3, 0, 4, 5, 6, 0 }, PcdFields.Float32, 1);
+            using var all = Filter.ExtractIndices(input, new[] { 2, 1, 2, 0 });
+            foreach (var field in input.Fields)
+            {
+                var data = input.GetFieldBytes(field.Name);
+                int size = field.ByteSize;
+                Require(all.GetFieldBytes(field.Name).SequenceEqual(new[] { 2, 1, 0 }
+                    .SelectMany(i => data.Skip(i * size).Take(size))), "Raw reorder " + field.Name);
+            }
+            CheckRoundTrip(all);
+            using var empty = Filter.ExtractIndices(input, Array.Empty<int>());
+            using var none = Filter.VoxelDownSample(empty, .02);
+            Require(none.PointCount == 0 && none.Fields.Length == input.Fields.Length, "Empty schema");
+            using var rest = Filter.ExtractIndices(input, new[] { 1, 1 }, true);
+            Require(rest.GetFloatField("sid").SequenceEqual(new float[] { 99, 66 }), "Complement order");
+            Expect<ArgumentOutOfRangeException>(() => Filter.ExtractIndices(input, new[] { 3 }));
+            Expect<ArgumentOutOfRangeException>(() => Filter.VoxelDownSample(input, double.NaN));
+            Expect<ArgumentException>(() => Filter.VoxelDownSample(input, 1, "missing"));
+            Expect<ArgumentException>(() => Filter.VoxelDownSample(input, 1, "x"));
+            using var reduced = Filter.VoxelDownSample(input, 1, "channel");
+            Require(reduced.GetDoubleField("features").SequenceEqual(new double[] { 4, 8, 9, 10 }), "Vector averages");
+            Require(reduced.GetFloatField("intensity")[0] == 6 && reduced.GetFloatField("distance")[0] == 3 &&
+                reduced.GetFloatField("channel")[0] == 100 && reduced.GetFloatField("sid")[0] == 99 &&
+                reduced.GetIntField("tag")[0] == 3 && reduced.GetFieldBytes("rgb")[0] == 0, "Voxel policies");
+            var x64 = new[] { 0.9999999999, 1.0000000001, double.NaN };
+            byte[] coordinates = new byte[x64.Length * sizeof(double)];
+            Buffer.BlockCopy(x64, 0, coordinates, 0, coordinates.Length);
+            input.SetField("x", coordinates, PcdFields.Float64, 1);
+            using var precise = Filter.VoxelDownSample(input, 1);
+            Require(precise.GetDoubleField("x").SequenceEqual(x64.Take(2)), "Float64 boundary and NaN");
+            input.RemoveField("x");
+            using var noX = Filter.ExtractIndices(input, Array.Empty<int>(), negative: true);
+            Require(noX.GetFloatField("sid").SequenceEqual(new float[] { 99, 55, 66 }), "Extraction without XYZ");
+            Expect<ArgumentException>(() => Filter.VoxelDownSample(input, 1));
+            input.Dispose();
+            Expect<ObjectDisposedException>(() => Filter.ExtractIndices(input, new[] { 0 }));
+            CheckRoundTrip(reduced);
+            reduced.Save(path, binary: false);
+            Require(File.ReadLines(path).Any(line => line.StartsWith("VIEWPOINT 1 2 3 ")), "Sensor viewpoint");
+        }
+        finally { File.Delete(path); }
+    }
+
+    // Optional external fixture. CI uses the generated cloud above.
+    private static void TestTableScene(string path)
+    {
+        using var input = PcdFields.Load(path);
+        using var reduced = Filter.VoxelDownSample(input, .02);
+        using var selected = Filter.ExtractIndices(reduced, new[] { reduced.PointCount - 1, 0 });
+        Require(reduced.PointCount > 1 && reduced.PointCount < input.PointCount &&
+            input.Fields.Select(f => f.Name).SequenceEqual(reduced.Fields.Select(f => f.Name)), "Table scene fields");
+        CheckRoundTrip(reduced);
+        CheckRoundTrip(selected);
+        using var cloud = new PointCloudXYZ();
+        var x = input.GetFloatField("x");
+        var y = input.GetFloatField("y");
+        var z = input.GetFloatField("z");
+        for (int i = 0; i < input.PointCount; ++i) cloud.Push(x[i], y[i], z[i]);
+        using var decoder = new OctreePointCloudDecoder();
+        using var output = new PointCloudXYZ();
+        foreach (OctreeCompressionProfile profile in Enum.GetValues(typeof(OctreeCompressionProfile)))
+        {
+            using var encoder = new OctreePointCloudEncoder(profile);
+            var key = encoder.Encode(cloud);
+            decoder.Decode(key, output);
+            var next = encoder.Encode(cloud, out bool independent);
+            decoder.Decode(next, output);
+            Require(!independent && output.Size > 0 &&
+                (profile == OctreeCompressionProfile.Low || output.Size == input.PointCount), "Scene compression");
+            Console.WriteLine($"{profile}: {input.PointCount * 12} XYZ bytes -> {key.Length} key, {next.Length} repeated, {output.Size} points");
+        }
+        Console.WriteLine($"PCD {input.PointCount} -> {reduced.PointCount} -> {selected.PointCount}, " +
+            string.Join(", ", selected.Fields.Select(f => f.Name)));
     }
 
     private static void TestRoundModels()
@@ -96,6 +322,90 @@ internal static class Program
         oct.RadiusSearch(0, 0, 0, 1.25, 10, out ids, out d);
         Check(ids, d, 3);
         Require(oct.VoxelSearch(.125, 0, 0).SequenceEqual(new[] { 2, 7 }), "Snapshot");
+    }
+
+    private static void TestOctreeCompression()
+    {
+        Expect<ArgumentOutOfRangeException>(() => new OctreePointCloudEncoder((OctreeCompressionProfile)99));
+        using var decoder = new OctreePointCloudDecoder();
+        using var input = new PointCloudXYZRGBA();
+        using var output = new PointCloudXYZRGBA();
+        using var xyz = new PointCloudXYZ();
+        input.Push(-.25, .01, .3, 237, 115, 39, 10);
+        input.Push(-.25, .01, .3, 237, 115, 39, 16);
+        input.Push(.25, .01, .3, 43, 72, 225, 50);
+        foreach (OctreeCompressionProfile profile in Enum.GetValues(typeof(OctreeCompressionProfile)))
+        {
+            using var encoder = new OctreePointCloudEncoder(profile);
+            int maxError = new[] { 15, 7, 1 }[(int)profile];
+            double tolerance = new[] { .00501, .00251, .000051 }[(int)profile];
+            var first = encoder.Encode(input, out bool key);
+            Require(key && encoder.Profile == profile, "First key frame");
+            var second = encoder.Encode(input, out key);
+            Require(!key, "Predictive frame");
+            decoder.Reset();
+            Expect<InvalidDataException>(() => decoder.Decode(second, output));
+            Expect<InvalidDataException>(() => decoder.Decode(first, xyz));
+            decoder.Decode(first, output);
+            int expected = profile == OctreeCompressionProfile.Low ? 2 : 3;
+            Require(output.Size == expected, "Voxel merging");
+            foreach (var q in output.ToArray())
+            {
+                var p = input[q.X < 0 ? 0 : 2];
+                Require(Math.Abs(p.X - q.X) < tolerance && Math.Abs(p.Y - q.Y) < tolerance &&
+                    Math.Abs(p.Z - q.Z) < tolerance, "XYZ quantization " + profile);
+                Require(Math.Abs(p.R - q.R) <= maxError && Math.Abs(p.G - q.G) <= maxError &&
+                    Math.Abs(p.B - q.B) <= maxError && q.A == 255, "RGB quantization " + profile);
+            }
+            Expect<InvalidDataException>(() => decoder.Decode(Array.Empty<byte>(), output));
+            Expect<InvalidDataException>(() => decoder.Decode(second.Take(second.Length - 1).ToArray(), output));
+            var broken = (byte[])second.Clone();
+            broken[broken.Length / 2] ^= 1;
+            Expect<InvalidDataException>(() => decoder.Decode(broken, output));
+            Require(output.Size == expected, "Rejected frame changed output");
+            decoder.Decode(second, output);
+            Expect<InvalidDataException>(() => decoder.Decode(second, output));
+            for (int i = 0; i < 52; ++i)
+            {
+                var packet = encoder.Encode(input, out key);
+                if (key) decoder.Reset();
+                decoder.Decode(packet, output);
+                Require(output.Size == expected, "Consecutive frame");
+                if (key) break;
+            }
+            Require(key, "Automatic key frame");
+            encoder.Reset();
+            Expect<ArgumentException>(() => encoder.Encode(xyz));
+            xyz.Push(double.NaN, 0, 0);
+            Expect<ArgumentException>(() => encoder.Encode(xyz));
+            xyz.Clear();
+            var restarted = encoder.Encode(input, out key);
+            Require(key, "Reset key frame");
+            decoder.Decode(restarted, output);
+            using var changed = new PointCloudXYZRGBA();
+            changed.Push(-.25, .01, .3, 1, 2, 3, 4);
+            var fewer = encoder.Encode(changed, out key);
+            Require(!key, "Changed point count in predictive frame");
+            decoder.Decode(fewer, output);
+            Require(output.Size == 1 && output[0].R <= 1 && output[0].A == 255, "Updated colors");
+            changed.Push(12, 5, 2, 55, 61, 77, 9);
+            var expanded = encoder.Encode(changed, out key);
+            Require(key, "Tree growth must produce an independent frame");
+            decoder.Reset();
+            decoder.Decode(expanded, output);
+            Require(output.Size == 2, "Decode expanded volume");
+            xyz.Push(1, 2, 3);
+            var uncolored = encoder.Encode(xyz, out key);
+            Require(key, "Changing point type");
+            xyz.Clear();
+            decoder.Decode(uncolored, xyz);
+            Require(xyz.Size == 1 && Math.Abs(xyz[0].X - 1) < tolerance, "XYZ frame");
+            xyz.Clear();
+            encoder.Dispose();
+            Expect<ObjectDisposedException>(() => encoder.Reset());
+        }
+        decoder.Dispose();
+        Expect<ObjectDisposedException>(() => decoder.Reset());
     }
 
     private static void TestOctreeChanges()

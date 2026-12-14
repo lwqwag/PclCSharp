@@ -34,6 +34,10 @@ namespace PclCSharp
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
         private static extern int cloudMovingLeastSquares(IntPtr input, IntPtr output, double radius, int polynomialOrder);
 
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+        private static extern int cloudMovingLeastSquaresWithNormals(
+            IntPtr input, IntPtr output, double radius, int polynomialOrder);
+
         /// <summary>Writes convex hull vertices and returns polygon indices into the resulting cloud.</summary>
         /// <param name="dimension">2 for planar data, 3 for volumetric data, or 0 to let PCL determine the dimension.</param>
         public static int[][] ConvexHull(PointCloudXYZ input, PointCloudXYZ vertices, int dimension = 0)
@@ -48,7 +52,6 @@ namespace PclCSharp
             return ReconstructHull(input, vertices, dimension, alpha, nameof(ConcaveHull));
         }
 
-        /// <summary>Smooths an XYZ point cloud by projecting points onto local fitted surfaces.</summary>
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
         private static extern IntPtr meshGreedyProjection(
             IntPtr input, IntPtr normals, double searchRadius, double mu, int maxNeighbors,
@@ -86,17 +89,148 @@ namespace PclCSharp
             return new PolygonMesh(handle);
         }
 
+        /// <summary>Smooths an XYZ point cloud by projecting points onto local fitted surfaces.</summary>
+        public enum BSplineCurveMethod
+        {
+            Pdm = 0,
+            Tdm = 1,
+            Sdm = 2,
+            Apdm = 3,
+            Asdm = 4
+        }
+
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+        private static extern IntPtr meshFitBSplineSurface(
+            IntPtr input, int order, int refinement, int iterations, int meshResolution,
+            double interiorSmoothness, double interiorWeight,
+            double boundarySmoothness, double boundaryWeight);
+
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+        private static extern IntPtr meshFitTrimmedBSplineSurface(
+            IntPtr input, int order, int refinement, int iterations, int meshResolution,
+            double interiorSmoothness, double interiorWeight,
+            double boundarySmoothness, double boundaryWeight);
+
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+        private static extern int surfaceFitBSplineCurve2D(
+            IntPtr input, int order, int controlPoints, int method, double smoothness,
+            double rScale, int samples, [Out] float[] output, int capacity);
+
+        public static PolygonMesh FitBSplineSurface(
+            PointCloudXYZ input,
+            int order = 3, int refinement = 5, int iterations = 10, int meshResolution = 256,
+            double interiorSmoothness = 0.2, double interiorWeight = 1.0,
+            double boundarySmoothness = 0.2, double boundaryWeight = 0.0)
+        {
+            if (input == null) throw new ArgumentNullException(nameof(input));
+            if (order < 2) throw new ArgumentOutOfRangeException(nameof(order));
+            if (refinement < 0) throw new ArgumentOutOfRangeException(nameof(refinement));
+            if (iterations < 0) throw new ArgumentOutOfRangeException(nameof(iterations));
+            if (meshResolution < 2) throw new ArgumentOutOfRangeException(nameof(meshResolution));
+            if (interiorSmoothness < 0 || interiorWeight < 0 ||
+                boundarySmoothness < 0 || boundaryWeight < 0)
+                throw new ArgumentOutOfRangeException(nameof(interiorSmoothness));
+
+            var handle = meshFitBSplineSurface(
+                input.PointCloudXYZPointer, order, refinement, iterations, meshResolution,
+                interiorSmoothness, interiorWeight, boundarySmoothness, boundaryWeight);
+            GC.KeepAlive(input);
+            if (handle == IntPtr.Zero)
+                throw new InvalidOperationException("B-spline surface fitting failed.");
+            return new PolygonMesh(handle);
+        }
+
+        public static PolygonMesh FitTrimmedBSplineSurface(
+            PointCloudXYZ input,
+            int order = 3, int refinement = 5, int iterations = 10, int meshResolution = 256,
+            double interiorSmoothness = 0.2, double interiorWeight = 1.0,
+            double boundarySmoothness = 0.2, double boundaryWeight = 0.0)
+        {
+            if (input == null) throw new ArgumentNullException(nameof(input));
+            if (order < 2) throw new ArgumentOutOfRangeException(nameof(order));
+            if (refinement < 0) throw new ArgumentOutOfRangeException(nameof(refinement));
+            if (iterations < 0) throw new ArgumentOutOfRangeException(nameof(iterations));
+            if (meshResolution < 2) throw new ArgumentOutOfRangeException(nameof(meshResolution));
+            if (interiorSmoothness < 0 || interiorWeight < 0 ||
+                boundarySmoothness < 0 || boundaryWeight < 0)
+                throw new ArgumentOutOfRangeException(nameof(interiorSmoothness));
+
+            var handle = meshFitTrimmedBSplineSurface(
+                input.PointCloudXYZPointer, order, refinement, iterations, meshResolution,
+                interiorSmoothness, interiorWeight, boundarySmoothness, boundaryWeight);
+            GC.KeepAlive(input);
+            if (handle == IntPtr.Zero)
+                throw new InvalidOperationException("Trimmed B-spline surface fitting failed.");
+            return new PolygonMesh(handle);
+        }
+
+        public static PointCloudXYZ FitBSplineCurve2D(
+            PointCloudXYZ input,
+            BSplineCurveMethod method = BSplineCurveMethod.Sdm,
+            int order = 3, int controlPoints = 10,
+            double smoothness = 0.000001, double rScale = 1.0, int samples = 8)
+        {
+            if (input == null) throw new ArgumentNullException(nameof(input));
+            if (order < 2) throw new ArgumentOutOfRangeException(nameof(order));
+            if (controlPoints <= 0) throw new ArgumentOutOfRangeException(nameof(controlPoints));
+            if (smoothness < 0) throw new ArgumentOutOfRangeException(nameof(smoothness));
+            if (!(rScale > 0)) throw new ArgumentOutOfRangeException(nameof(rScale));
+            if (samples <= 0) throw new ArgumentOutOfRangeException(nameof(samples));
+
+            var probe = Array.Empty<float>();
+            var required = surfaceFitBSplineCurve2D(
+                input.PointCloudXYZPointer, order, controlPoints, (int)method,
+                smoothness, rScale, samples, probe, 0);
+            GC.KeepAlive(input);
+            if (required == 0)
+                return new PointCloudXYZ();
+            if (required < 0)
+                required = -required;
+
+            var values = new float[required];
+            var count = surfaceFitBSplineCurve2D(
+                input.PointCloudXYZPointer, order, controlPoints, (int)method,
+                smoothness, rScale, samples, values, values.Length);
+            GC.KeepAlive(input);
+            if (count < 0)
+                throw new InvalidOperationException("B-spline curve fitting failed.");
+
+            var output = new PointCloudXYZ();
+            for (var i = 0; i < count; ++i)
+                output.Push(values[i * 3], values[i * 3 + 1], values[i * 3 + 2]);
+            return output;
+        }
+
         public static void MovingLeastSquares(PointCloudXYZ input, PointCloudXYZ output, double radius,
             int polynomialOrder = 2)
+        {
+            ValidateMls(radius, polynomialOrder);
+            CloudAlgorithmInterop.Apply(input, output,
+                (source, result) => cloudMovingLeastSquares(source, result, radius, polynomialOrder),
+                nameof(MovingLeastSquares));
+        }
+
+        /// <summary>Writes smoothed positions, normals and curvature from a single MLS fit.</summary>
+        /// <remarks>Points with fewer than three neighbors including the point itself are skipped.
+        /// Use the output positions with the output normals. Normal signs are not oriented consistently.</remarks>
+        public static void MovingLeastSquares(PointCloudXYZ input, PointCloudPointNormal output, double radius,
+            int polynomialOrder = 2)
+        {
+            ValidateMls(radius, polynomialOrder);
+            if (output == null) throw new ArgumentNullException(nameof(output));
+            int status = cloudMovingLeastSquaresWithNormals(CloudAlgorithmInterop.GetPointer(input, nameof(input)),
+                output.PointCloudPointNormalPointer, radius, polynomialOrder);
+            GC.KeepAlive(input);
+            GC.KeepAlive(output);
+            CloudAlgorithmInterop.CheckStatus(status, nameof(MovingLeastSquares));
+        }
+
+        private static void ValidateMls(double radius, int polynomialOrder)
         {
             CloudAlgorithmInterop.Positive(radius, nameof(radius));
             // PCL computes (order + 1) * (order + 2) using a signed int.
             if (polynomialOrder < 1 || polynomialOrder > 46339)
                 throw new ArgumentOutOfRangeException(nameof(polynomialOrder));
-
-            CloudAlgorithmInterop.Apply(input, output,
-                (source, result) => cloudMovingLeastSquares(source, result, radius, polynomialOrder),
-                nameof(MovingLeastSquares));
         }
 
         private static int[][] ReconstructHull(PointCloudXYZ input, PointCloudXYZ vertices, int dimension, double alpha,

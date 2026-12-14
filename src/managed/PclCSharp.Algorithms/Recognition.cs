@@ -19,13 +19,23 @@ namespace PclCSharp
     }
 
     /// <summary>Hough3D and geometric-consistency correspondence grouping.</summary>
-    public static class Recognition
+    public static partial class Recognition
     {
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
         private static extern int hough3DGrouping(
             IntPtr model, IntPtr modelNormals, IntPtr scene, IntPtr sceneNormals,
             [In] int[] query, [In] int[] match, [In] float[] distances, int correspondenceCount,
             double rfRadius, double houghThreshold,
+            [Out] int[] offsets, int offsetCapacity,
+            [Out] int[] clusterQuery, [Out] int[] clusterMatch, [Out] float[] clusterDistances,
+            int correspondenceCapacity,
+            [Out] float[] transforms, int transformCapacity);
+
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+        private static extern int hough3DGroupingWithFrames(
+            IntPtr model, [In] float[] modelFrames, IntPtr scene, [In] float[] sceneFrames,
+            [In] int[] query, [In] int[] match, [In] float[] distances, int correspondenceCount,
+            double binSize, double houghThreshold,
             [Out] int[] offsets, int offsetCapacity,
             [Out] int[] clusterQuery, [Out] int[] clusterMatch, [Out] float[] clusterDistances,
             int correspondenceCapacity,
@@ -62,6 +72,42 @@ namespace PclCSharp
             if (!(houghThreshold > 0) || double.IsInfinity(houghThreshold))
                 throw new ArgumentOutOfRangeException(nameof(houghThreshold));
 
+            return GroupHough(model, modelNormals, null, scene, sceneNormals, null, correspondences, rfRadius, houghThreshold);
+        }
+
+        /// <summary>Votes with precomputed BOARD frames. Correspondence indices refer to the keypoint clouds.</summary>
+        public static GroupingResult Hough3DGrouping(
+            PointCloudXYZ model, ReferenceFrame[] modelFrames, PointCloudXYZ scene, ReferenceFrame[] sceneFrames,
+            IReadOnlyList<Correspondence> correspondences, double binSize, double houghThreshold = 5.0)
+        {
+            if (model == null) throw new ArgumentNullException(nameof(model));
+            if (scene == null) throw new ArgumentNullException(nameof(scene));
+            if (correspondences == null) throw new ArgumentNullException(nameof(correspondences));
+            CloudAlgorithmInterop.Positive(binSize, nameof(binSize));
+            CloudAlgorithmInterop.Positive(houghThreshold, nameof(houghThreshold));
+            return GroupHough(model, null, Flatten(modelFrames, model.Size), scene, null, Flatten(sceneFrames, scene.Size),
+                correspondences, binSize, houghThreshold);
+        }
+
+        private static float[] Flatten(ReferenceFrame[] frames, int count)
+        {
+            if (frames == null) throw new ArgumentNullException(nameof(frames));
+            if (frames.Length != count) throw new ArgumentException("Provide one frame per keypoint.", nameof(frames));
+            var values = new float[checked(count * 9)];
+            int i = 0;
+            foreach (var frame in frames)
+            {
+                values[i++] = frame.XAxisX; values[i++] = frame.XAxisY; values[i++] = frame.XAxisZ;
+                values[i++] = frame.YAxisX; values[i++] = frame.YAxisY; values[i++] = frame.YAxisZ;
+                values[i++] = frame.ZAxisX; values[i++] = frame.ZAxisY; values[i++] = frame.ZAxisZ;
+            }
+            return values;
+        }
+
+        private static GroupingResult GroupHough(PointCloudXYZ model, PointCloudNormal modelNormals, float[] modelFrames,
+            PointCloudXYZ scene, PointCloudNormal sceneNormals, float[] sceneFrames,
+            IReadOnlyList<Correspondence> correspondences, double radiusOrBinSize, double houghThreshold)
+        {
             ValidateCorrespondences(correspondences, model.Size, scene.Size);
             var count = correspondences.Count;
             if (count == 0)
@@ -74,14 +120,23 @@ namespace PclCSharp
             var clusterDistances = new float[count];
             var transforms = new float[checked(count * 16)];
 
-            var clusterCount = hough3DGrouping(
-                model.PointCloudXYZPointer, modelNormals.PointCloudNormalPointer,
-                scene.PointCloudXYZPointer, sceneNormals.PointCloudNormalPointer,
-                arrays.Query, arrays.Match, arrays.Distances, count,
-                rfRadius, houghThreshold,
-                offsets, offsets.Length,
-                clusterQuery, clusterMatch, clusterDistances, count,
-                transforms, transforms.Length);
+            var clusterCount = modelFrames == null
+                ? hough3DGrouping(
+                    model.PointCloudXYZPointer, modelNormals.PointCloudNormalPointer,
+                    scene.PointCloudXYZPointer, sceneNormals.PointCloudNormalPointer,
+                    arrays.Query, arrays.Match, arrays.Distances, count,
+                    radiusOrBinSize, houghThreshold,
+                    offsets, offsets.Length,
+                    clusterQuery, clusterMatch, clusterDistances, count,
+                    transforms, transforms.Length)
+                : hough3DGroupingWithFrames(
+                    model.PointCloudXYZPointer, modelFrames,
+                    scene.PointCloudXYZPointer, sceneFrames,
+                    arrays.Query, arrays.Match, arrays.Distances, count,
+                    radiusOrBinSize, houghThreshold,
+                    offsets, offsets.Length,
+                    clusterQuery, clusterMatch, clusterDistances, count,
+                    transforms, transforms.Length);
 
             GC.KeepAlive(model);
             GC.KeepAlive(modelNormals);

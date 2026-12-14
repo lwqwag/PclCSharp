@@ -31,7 +31,8 @@ namespace PclCSharp
         [DllImport(Library)] private static extern int visualizerBackground(IntPtr scene, double r, double g, double b, int viewport);
         [DllImport(Library)] private static extern int visualizerAxes(IntPtr scene, double scale, string id, int viewport);
         [DllImport(Library)] private static extern int visualizerResetCamera(IntPtr scene);
-        [DllImport(Library)] private static extern int visualizerCamera(IntPtr scene, double x, double y, double z,
+        [DllImport(Library)]
+        private static extern int visualizerCamera(IntPtr scene, double x, double y, double z,
             double targetX, double targetY, double targetZ, double upX, double upY, double upZ, int viewport);
         [DllImport(Library)] private static extern int visualizerCloud(IntPtr scene, IntPtr cloud, string id, int viewport, int update);
         [DllImport(Library)] private static extern int visualizerRgbCloud(IntPtr scene, IntPtr cloud, string id, int viewport, int update);
@@ -43,7 +44,8 @@ namespace PclCSharp
         [DllImport(Library)] private static extern int visualizerLine(IntPtr scene, float x, float y, float z, float x2, float y2, float z2, string id, int viewport);
         [DllImport(Library)] private static extern int visualizerSphere(IntPtr scene, float x, float y, float z, double radius, string id, int viewport);
         [DllImport(Library)] private static extern int visualizerPlane(IntPtr scene, float a, float b, float c, float d, string id, int viewport);
-        [DllImport(Library)] private static extern int visualizerCone(IntPtr scene, float x, float y, float z,
+        [DllImport(Library)]
+        private static extern int visualizerCone(IntPtr scene, float x, float y, float z,
             float dx, float dy, float dz, float angleDegrees, string id, int viewport);
 
         public PCLVisualizer(string title = "PCL Visualizer")

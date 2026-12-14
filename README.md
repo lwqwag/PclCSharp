@@ -23,11 +23,12 @@ PclCSharp 是 [PCL（Point Cloud Library）](https://pointclouds.org/) 的 .NET 
 | 文件读写 | PCD/PLY/TXT 点云读取，PCD/PLY 点云保存；OBJ/PLY/STL 网格读写；`PcdFields` 读取、添加、修改、删除 PCD 任意字段并写回（intensity、rgb、法线、自定义字段） |
 | 滤波 | 非有限点移除、CropBox、随机采样、索引提取、平面投影；均匀/体素/近似体素下采样；直通、统计/半径离群点（支持 negative）、Sigma 滤波；XYZI/RGB/RGBA/PointNormal 提供保留字段的体素/统计/半径/直通/CropBox 重载；XYZI 还支持双边滤波；条件滤波 `PointCondition` + `Filter.ConditionalRemoval` |
 | 特征与关键点 | 法线（全量、索引子集、积分图有序点云）、FPFH（33）、PFH（125）、SHOT（352）、BOARD 局部参考系；ISS、UniformSampling 关键点 |
-| 识别 | `Correspondence`、`GeometricConsistencyGrouping`、`Hough3DGrouping`；ISM：`IsmModel`、`IsmVoteList`、`ImplicitShapeModel.Train/Classify`、`Histogram153` |
+| 识别 | [关键点 SHOT352 匹配、BOARD、Hough / GC 分组与候选位姿验证](docs/Algorithms.md#shot--board-与对应关系分组)、`IsmModel`、`IsmVoteList`、`ImplicitShapeModel.Train/Classify`、`Histogram153` |
 | 配准 | ICP、GICP、NDT（支持初始变换、收敛状态和适配分数） |
 | 分割与拟合 | 地面提取、区域生长、欧氏聚类、平面/直线/球面 RANSAC、[法线与圆柱分割](docs/Algorithms.md#法线与圆柱分割)、[圆与圆锥拟合](docs/Algorithms.md#圆与圆锥拟合) |
-| 曲面 | MLS 平滑、凸包、凹包 |
+| 曲面 | [MLS 平滑与法线估计](docs/Algorithms.md#mls-平滑与法线估计)、凸包、凹包、[B 样条曲面与曲线](docs/Algorithms.md#b-样条曲面与曲线) |
 | 几何操作 | 4×4 刚体变换、点云拼接（XYZ 及带字段类型，保留字段）、有序点云、可复用 KdTree/Octree 索引、体素搜索、[子集搜索](docs/Algorithms.md#子集搜索)、[八叉树变化检测](docs/Algorithms.md#八叉树变化检测) |
+| [八叉树压缩](docs/Algorithms.md#八叉树点云压缩) | XYZ、XYZRGBA 连续帧有损编解码，支持三档精度、关键帧与重置 |
 | 可视化 | [PCL 独立窗口](docs/Algorithms.md#pcl-可视化窗口)提供 `PCLVisualizer`、`CloudViewer`、`PCLPlotter` 和 `RangeImageVisualizer`。[WPF 内嵌 VTK 控件](docs/Algorithms.md#vtkview)支持原生和离屏渲染、覆盖层、图层管理、点选和框选。 |
 
 NuGet 包结构：
@@ -115,7 +116,7 @@ Transforms.Apply(filtered, moved, new float[]
 dotnet build PclCSharp.sln -c Release -p:Platform=x64
 ```
 
-运行 33 个原生用例，以及 .NET Framework 4.8 和 .NET 8 上的点云与算法测试。
+运行 38 个原生用例，以及 .NET Framework 4.8 和 .NET 8 上的点云与算法测试。
 
 ```powershell
 ctest --test-dir build -C Release --output-on-failure -L native
@@ -156,7 +157,7 @@ ctest --test-dir build -C Release --output-on-failure -L native
 - `Filter.ConditionalRemoval` 没有 `negative` 参数（PCL `ConditionalRemoval` 不提供），可通过条件组合表达筛选逻辑。
 - 高层算法入口仍以 `PointCloudXYZ` 为主；`XYZI` / `RGB` / `RGBA` / `PointNormal` 额外提供保留字段的常用滤波重载，其他算法需要先转换。`PointCloudNormal` 没有 XYZ 坐标，不能做几何滤波。
 - `PointClouds.Concatenate` 的 `PointCloudXYZ` 重载只合并坐标；`XYZI` / `RGB` / `RGBA` / `Normal` / `PointNormal` 重载会保留各自字段。
-- `PcdFields` 不能直接作为滤波/算法输入，需要按字段构造 `PointCloudXYZ` 或对应的带字段容器。
+- `PcdFields` 可直接用于[动态字段滤波](docs/Algorithms.md#动态字段滤波)，支持体素降采样和索引提取。其他算法仍需相应的点云类型。
 - 原生文件读写使用窄字符路径；非 ASCII 路径依赖系统 ANSI 代码页。需要严格 Unicode 路径时应先转换或使用短路径。
 - STL 网格只支持三角形；保存时会把多边形按扇形三角化。
 

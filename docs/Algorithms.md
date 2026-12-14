@@ -9,20 +9,21 @@
 | 条件滤波 | `PointCondition`、`Filter.ConditionalRemoval` | 用 `FieldComparison` 和 `ConditionAnd` / `ConditionOr` 组合条件；支持 `XYZ`、`XYZI`、`RGB`、`RGBA`、`PointNormal`。 |
 | 特征 | `Features.EstimateNormals`（含 `indices` 重载）、`EstimateNormalsIntegral`、`ComputeFpfh`、`ComputePfh`、`ComputeBoardReferenceFrames`、`ComputeShot352` | 法线/曲率（全量、索引子集、积分图）、FPFH（33）、PFH（125）、BOARD 参考系、SHOT（352）。 |
 | 关键点 | `Keypoints.DetectIss`、`Keypoints.UniformSampling` / `UniformSamplingIndices` | ISS 关键点，或 PCL UniformSampling 的采样点云/索引。 |
-| 识别 | `Correspondence`、`Recognition.GeometricConsistencyGrouping`、`Recognition.Hough3DGrouping` | 按对应关系聚类，返回 `Correspondence[][]` 和每个聚类的 4×4 变换。 |
+| 识别 | `Recognition.MatchShot352`、`GeometricConsistencyGrouping`、`Hough3DGrouping`、`GlobalHypothesesVerification` | SHOT 匹配、对应关系分组、模型到场景的 4×4 变换与候选掩码。 |
 | ISM | `Histogram153`、`IsmModel`、`IsmVoteList`、`ImplicitShapeModel.Train` / `Classify` | PCL Implicit Shape Model 训练、模型持久化、投票与峰值查询。 |
 | 配准 | `Registration.IterativeClosestPoint`、`GeneralizedIterativeClosestPoint`、`NormalDistributionsTransform` | 写入配准后的源点云，返回收敛状态、适配分数和行优先的源到目标 4×4 矩阵。 |
 | 分割 | `Segmentation.ExtractGroundIndices` | 使用渐进形态学滤波返回地面点的零基索引。 |
 | 模型拟合 | `SampleConsensus.FitModel`、`FitCircle`、`FitCone` | 使用 RANSAC 拟合平面、直线、球面、二维圆、三维圆，以及带法线约束的平面、圆柱和圆锥，返回系数和内点索引。 |
-| 曲面 | `Surface.MovingLeastSquares`、`ConvexHull`、`ConcaveHull` | 写入平滑后的点，或写入凸包、凹包的顶点并返回指向这些顶点的多边形索引。 |
+| 曲面 | [Surface.MovingLeastSquares](#mls-平滑与法线估计)、`ConvexHull`、`ConcaveHull`、`Surface.FitBSplineSurface`、`Surface.FitTrimmedBSplineSurface`、`Surface.FitBSplineCurve2D` | MLS 平滑可同步输出法线和曲率。凸包和凹包返回指向输出顶点的多边形索引；B 样条接口输出网格或采样曲线。 |
 | 变换与拼接 | `Transforms.Apply`、`PointClouds.Concatenate` | 行优先 4×4 变换；按顺序拼接两个点云，XYZ 及带字段类型重载保留各自字段。 |
 | 搜索索引 | `KdTreeIndex`、`OctreeIndex`、`OctreeSearch.VoxelSearch` | 支持全云及[子集搜索](#子集搜索)，复用索引进行 KNN 和半径查询。`OctreeIndex` 还支持体素内搜索。 |
 | 帧间变化 | [OctreePointCloudChangeDetector](#八叉树变化检测) | 比较相邻 XYZ 帧，返回新增体素中的当前帧点索引。 |
+| 八叉树压缩 | [OctreePointCloudEncoder、OctreePointCloudDecoder](#八叉树点云压缩) | XYZ 和 XYZRGBA 点云序列的有损压缩与恢复。 |
 | 离群点 | `Filter.StatisticalOutlierRemoval`、`RadiusOutlierRemoval` | 支持 `negative`，把被剔除的点写入输出。 |
 | 有序点云 | `PointCloudXYZ.Width` / `Height`（可写）、`SetSize`、`ResizeOrganized`、`IsDense`、`GetIndex` | 构造并访问 `Width × Height` 的有序点云。 |
 | 带字段点云 | `PointCloudXYZI`、`PointCloudXYZRGB`、`PointCloudXYZRGBA`、`PointCloudNormal`、`PointCloudPointNormal`、`PointCloudWithRange` | 保留 intensity / RGB / RGBA / 法线 / 位置+法线 / range 的容器；`PointCloudWithRange` 支持 PCD/PLY 读写，`Narf36` 为 36 bin 特征值类型。 |
 | 深度图 | `RangeImage.FromPointCloud`、`GetRanges`、`GetPoint`、`RangeImageBorderExtractor`、`NarfKeypoint`、`NarfDescriptor` | RangeImage 创建/读取，边界提取，NARF 关键点和 36 bin 描述子。 |
-| PCD 字段 | `PcdFields.Load`、`Fields`、`GetFloatField` / `GetIntField`、`SetFloatField` / `SetField` / `RemoveField`、`Save` | 读取、添加、修改、删除并写回 PCD 字段，不要求固定点类型。 |
+| PCD 字段 | `PcdFields.Load`、`Fields`、`GetFloatField` / `GetIntField`、`SetFloatField` / `SetField` / `RemoveField`、`Save`、[动态字段滤波](#动态字段滤波) | 读取、添加、修改、删除并写回 PCD 字段，不要求固定点类型。 |
 | 网格 | `PolygonMesh.Load` / `Save`、`GetVertices` / `GetPolygons`、`SetVertices` / `AddPolygon` | OBJ / PLY / STL 网格读写，支持迭代多边形并重新组装网格。 |
 
 ## 单点与批量读写
@@ -218,33 +219,61 @@ using (var organized = new PointCloudXYZ())
 
 ## SHOT / BOARD 与对应关系分组
 
+给定完整的 `PointCloudXYZ model` 和 `scene`，以下示例用几何一致性分组（GC）生成候选，再用 ICP 精配准和全局假设验证（GHV）筛选。也可以用 Hough 分组生成候选。示例参数对应点间距约 0.01 的场景，所有空间距离与点云坐标同单位。
+
 ```csharp
-PointNormal[] normals = Features.EstimateNormals(model, 0.05);
-using (PointCloudNormal normalCloud = normals.ToPointCloudNormal())
+var mi = Keypoints.UniformSamplingIndices(model, 0.03);
+var si = Keypoints.UniformSamplingIndices(scene, 0.03);
+using var mn = Features.EstimateNormalCloudKSearch(model, 16);
+using var sn = Features.EstimateNormalCloudKSearch(scene, 16);
+var md = Features.ComputeShot352(model, mn, 0.065, mi, out var mf);
+var sd = Features.ComputeShot352(scene, sn, 0.065, si, out var sf);
+var matches = Recognition.MatchShot352(md, sd, maxSquaredDistance: 0.20);
+
+using var mk = new PointCloudXYZ();
+using var sk = new PointCloudXYZ();
+Filter.ExtractIndices(model, mk, mi);
+Filter.ExtractIndices(scene, sk, si);
+var groups = Recognition.GeometricConsistencyGrouping(mk, sk, matches, 0.015, 5);
+// 改用 Hough 时，复用 SHOT 的局部参考系。
+// var groups = Recognition.Hough3DGrouping(mk, mf, sk, sf, matches, 0.025, 5);
+
+var aligned = new List<PointCloudXYZ>();
+var poses = new List<float[]>();
+try
 {
-    ReferenceFrame[] frames = Features.ComputeBoardReferenceFrames(model, normalCloud, 0.05);
-    float[] shot = Features.ComputeShot352(model, normalCloud, 0.05); // 352 × 点数
+    foreach (var guess in groups.Transformations)
+    {
+        var candidate = new PointCloudXYZ();
+        aligned.Add(candidate);
+        var fit = Registration.IterativeClosestPoint(model, scene, candidate,
+            0.025, initialTransform: guess);
+        if (!fit.Converged)
+        {
+            aligned.RemoveAt(aligned.Count - 1);
+            candidate.Dispose();
+            continue;
+        }
+        poses.Add(fit.Transformation);
+    }
+
+    bool[] keep = Recognition.GlobalHypothesesVerification(scene, aligned);
+    for (int i = 0; i < keep.Length; ++i)
+        if (keep[i]) Console.WriteLine(string.Join(", ", poses[i]));
 }
-
-var correspondences = new[]
+finally
 {
-    new Correspondence(queryIndex: 0, matchIndex: 10),
-    new Correspondence(queryIndex: 1, matchIndex: 11),
-    // ...
-};
-
-GroupingResult result = Recognition.GeometricConsistencyGrouping(
-    model, scene, correspondences, gcSize: 0.01, gcThreshold: 3);
+    foreach (var cloud in aligned) cloud.Dispose();
+}
 ```
 
-`ComputeShot352` 内部用 BOARD 计算局部参考系，返回 `352 × 点数` 的连续数组；`ComputeBoardReferenceFrames` 返回每个点的 9 个轴分量。SHOT 对无法定义参考系的点会输出非有限值，调用方应按需过滤。
+- `ComputeShot352` 和 `ComputeBoardReferenceFrames` 的索引重载按传入顺序输出，在整个输入点云中搜索邻域。法线数须等于原始点数。每行 SHOT 占 352 个连续的 `float`。省略索引时仍对全部点计算。
+- `MatchShot352` 为每个有效场景描述子查找最近的模型描述子，跳过全零或含 NaN、Infinity 的行。仅保留平方 L2 距离 `Distance < maxSquaredDistance` 的匹配。对匹配 `c`，原始点索引为 `mi[c.QueryIndex]` 和 `si[c.MatchIndex]`。
+- GC 和 Hough 使用关键点行号。每个 `Clusters[i]` 对应一个从模型到场景、行优先的 4×4 矩阵 `Transformations[i]`。Hough 可接收上述 BOARD 参考系和投票格宽，也保留从法线计算参考系的重载。退化场景可能没有候选。
+- GHV 的输入是已经变换到场景坐标系的候选点云，输出掩码与候选顺序一致。`resolution` 控制降采样，`occupancyResolution` 控制占用网格，`inlierThreshold` 和 `regularizer` 控制内点判定与离群惩罚。按点间距选择足以估计法线的 `normalRadius`。关闭 `detectClutter` 时，降采样后的场景须能在每个点估计法线。开启时可调整 `clutterRadius` 和 `clutterRegularizer`。
+- 深度遮挡推理默认关闭。仅在相机坐标系、场景和候选点的 Z 都为正时启用 `useOcclusion`，用 `occlusionThreshold` 设置深度容差。无序点云由 PCL 构造深度缓冲区。
 
-`Correspondence` 只有 `QueryIndex`（模型索引）、`MatchIndex`（场景索引）和 `Distance`。`GeometricConsistencyGrouping` / `Hough3DGrouping` 返回 `GroupingResult`：
-
-- `Clusters`：每个聚类的对应关系数组
-- `Transformations`：每个聚类的行优先 4×4 变换
-
-`Hough3DGrouping` 额外需要模型/场景法线，内部会计算 BOARD 参考系；对退化或对应关系不足的输入可能返回 0 个聚类。
+[完整测试](../tests/AlgorithmSmoke/Program.cs) 用带杂波的非对称曲面验证两种分组，另用前景挡住部分模型验证 GHV。
 
 ## Implicit Shape Model
 
@@ -453,6 +482,30 @@ Console.WriteLine($"{PclInfo.Major}.{PclInfo.Minor}.{PclInfo.Revision}");
 
 `PclInfo` 读取原生库编译时写入的 `PCL_VERSION_PRETTY` / `PCL_MAJOR_VERSION` / `PCL_MINOR_VERSION` / `PCL_REVISION_VERSION` / `PCL_VERSION`，与 NuGet 包版本无关。
 
+## MLS 平滑与法线估计
+
+`Surface.MovingLeastSquares` 根据输出点云的类型选择计算内容。传入 `PointCloudXYZ` 时只输出平滑坐标，传入 `PointCloudPointNormal` 时在同一次局部拟合中计算坐标、法线和曲率。成功调用会覆盖输出点云，输入为空时清空输出。
+
+```csharp
+// cloud 是已去除非有限坐标的 PointCloudXYZ。若坐标单位为米，搜索半径为 3 cm。
+using var surface = new PointCloudPointNormal();
+Surface.MovingLeastSquares(cloud, surface, radius: 0.03, polynomialOrder: 2);
+if (surface.Size > 0)
+{
+    var point = surface[0];
+    Console.WriteLine($"法线 ({point.NormalX}, {point.NormalY}, {point.NormalZ})，曲率 {point.Curvature}");
+    surface.Save("smoothed.pcd");
+}
+
+// 后续算法需要两个点云时，从同一个结果拆分。
+using var positions = surface.ToXyz();
+using var normals = surface.GetNormals();
+```
+
+- `radius` 是与坐标同单位的有限正数。半径内少于 3 个点（含查询点）时 PCL 跳过该点，结果可能少于输入。将 `normals` 与拆出的 `positions` 配对使用。
+- `polynomialOrder` 默认为 2。设为 1 时使用局部平面投影。已有的 XYZ 重载接受相同参数。
+- MLS 不保证所有法线朝向一致。与已知平面比较时可取单位法向量点积的绝对值。需要统一朝向时应另行处理。
+
 ## 三角网格重建
 
 ```csharp
@@ -471,6 +524,41 @@ using (var mesh = Surface.GreedyProjectionTriangulation(
 ```
 
 `GreedyProjectionTriangulation` 要求 `normals.Size == cloud.Size`，内部把点/法线合成 `pcl::PointNormal` 后调用 PCL `GreedyProjectionTriangulation`，返回 `PolygonMesh`。默认参数与 PCL 官方 GP3 示例一致；搜索半径必须按数据尺度设置。
+
+## B 样条曲面与曲线
+
+该功能要求 PCL 以 `BUILD_surface_on_nurbs=ON` 构建；vcpkg 对应 feature 为 `surface-on-nurbs`（当前构建脚本和 CI 已启用）。
+
+```csharp
+using (var mesh = Surface.FitBSplineSurface(
+    cloud, order: 3, refinement: 5, iterations: 10, meshResolution: 128))
+{
+    mesh.Save("surface.ply");
+}
+
+using (var trimmed = Surface.FitTrimmedBSplineSurface(
+    cloud, order: 3, refinement: 5, iterations: 10, meshResolution: 128))
+{
+    trimmed.Save("trimmed.ply");
+}
+
+using (var curve = Surface.FitBSplineCurve2D(
+    planarCloud,
+    method: Surface.BSplineCurveMethod.Sdm,
+    order: 3,
+    controlPoints: 10,
+    smoothness: 0.000001,
+    rScale: 1.0,
+    samples: 8))
+{
+    // 采样后的 XY 曲线，Z 为 0
+}
+```
+
+- `FitBSplineSurface` 使用 `pcl::on_nurbs::FittingSurface`，先按 PCA 包围盒初始化，再执行曲面细化和最小二乘求解，最后三角化为 `PolygonMesh`。
+- `FitTrimmedBSplineSurface` 在曲面拟合后按 PCL 官方 11/4 流程拟合参数域修剪曲线，并使用 `convertTrimmedSurface2PolygonMesh`。
+- `FitBSplineCurve2D` 支持 `Pdm` / `Tdm` / `Sdm` / `Apdm` / `Asdm`（PCL 1.15.1 未导出 `FittingCurve2dATDM`，因此未封装 `Atdm`）；输入只使用 x/y，返回按元素采样的折线点云。
+- `order` 必须在 2 以上；`refinement`、`iterations` 和 `meshResolution` 按数据尺度/精度要求设置。
 
 ## 拟合系数与索引
 
@@ -543,6 +631,37 @@ Filter.ExtractIndices(current, added, indices);
 - 体素网格以原点为界。只返回上一帧为空、当前帧有点的体素中的所有点索引，按当前帧原始索引升序排列。同一体素内移动、向已有体素加点或体素消失均不报告。
 - `minPointsPerVoxel` 默认 1，仅筛选本次返回结果。示例中，新增体素至少包含两个点才会返回索引，只有一个点的体素也会进入下一帧的比较基准。
 - 分辨率必须为有限正数，坐标必须有限。八叉树深度上限为 30，每个坐标的绝对值须小于 `resolution × 2^29`。超出范围时可调大分辨率，或对所有帧使用同一局部坐标系。
+
+## 八叉树点云压缩
+
+`OctreePointCloudEncoder` 和 `OctreePointCloudDecoder` 封装 PCL 的 `OctreePointCloudCompression`，处理已有的 XYZ 或 XYZRGBA 点云。每个序列各保留一个编码器和解码器，每次调用处理一帧。
+
+```csharp
+// frames 是按采集顺序排列的 IEnumerable<PointCloudXYZ>。
+using var encoder = new OctreePointCloudEncoder(OctreeCompressionProfile.Medium);
+using var decoder = new OctreePointCloudDecoder();
+using var restored = new PointCloudXYZ();
+foreach (var cloud in frames)
+{
+    byte[] packet = encoder.Encode(cloud, out bool isKeyFrame);
+    decoder.Decode(packet, restored);
+    Console.WriteLine($"关键帧 {isKeyFrame}，{packet.Length} 字节，恢复 {restored.Size} 点");
+}
+```
+
+彩色点云的输入和输出都使用 `PointCloudXYZRGBA`。三个配置采用 PCL 的在线预设，体素边长均为 0.01，长度与输入坐标同单位。
+
+| 配置 | 坐标处理 | RGB 每通道保留位数 |
+| --- | --- | --- |
+| `Low` | 每个占用体素只保留一个体素中心，颜色按体素平均 | 4 |
+| `Medium`（默认） | 保留点数，坐标量化步长 0.005 | 5 |
+| `High` | 保留点数，坐标量化步长 0.0001 | 7 |
+
+- 所有配置均有损，解码后点序可能改变，输出为无组织点云。Alpha 统一为 255。传感器位姿、其他 PCD 字段及原始行号不会随帧保存。
+- 输入必须非空，坐标有限且每个分量的绝对值小于 `0.01 × 2^27`。大坐标场景可先统一转换到局部坐标系。
+- 首帧、切换点类型后以及编码器 `Reset()` 后的首帧均为关键帧。PCL 也会周期性插入关键帧，树深增加时会提前插入。需要随机访问时请保存 `isKeyFrame` 对应的位置。
+- 预测帧依赖上一帧。重置解码器后必须先解码关键帧。截断、校验失败、点类型不匹配或前帧缺失时抛出 `InvalidDataException`，输出保持原值。可补回正确帧按顺序重试，或直接从下一个关键帧恢复。
+- 每个 `byte[]` 包含一帧 PCL 数据和 24 字节的 PclCSharp 封装，记录类型、版本、长度、前帧及本帧校验值。保存多帧时须保留各帧边界。接口只接收来自可信编码器的完整帧，不能直接读取原始 PCL 字节流或压缩 PCD。校验用于发现意外损坏，无法认证数据来源。
 
 ## 有序点云与离群点
 
@@ -647,7 +766,33 @@ using (PcdFields fields = PcdFields.Load("cloud.pcd"))
 
 `PcdFields` 读取字段元数据和原始字节，也可以用 `SetField` / `SetFloatField` / `SetIntField` 添加或替换字段、用 `RemoveField` 删除字段，并通过 `Save` 写回 PCD；不要求固定点类型。
 
-`PcdFields` 仍不能直接作为滤波/算法输入，需要按字段构造 `PointCloudXYZ` 或对应的带字段容器。
+## 动态字段滤波
+
+`Filter.VoxelDownSample` 和 `Filter.ExtractIndices` 直接处理 `PcdFields` 内部的 `PCLPointCloud2`。两者都返回独立的 `PcdFields`，可继续滤波、修改字段或保存。输入保持不变，结果用 `using` 释放。
+
+```csharp
+using var source = PcdFields.Load("table_scene_lms400_downsampled.pcd");
+using var voxels = Filter.VoxelDownSample(source, leafSize: 0.02);
+float[] intensity = voxels.GetFloatField("intensity");
+int[] rows = Enumerable.Range(0, voxels.PointCount).Where(i => intensity[i] >= 10).ToArray();
+using var selected = Filter.ExtractIndices(voxels, rows);
+if (selected.PointCount > 0)
+    selected.Save("selected.pcd", binary: true);
+```
+
+示例需引用 `System.Linq`。这里的行号属于降采样结果。提取使用零基索引，按首次出现顺序去重，逐字节复制完整点记录。`negative: true` 按输入顺序返回补集。空索引正选为空、反选为全部，越界索引抛出异常。提取不要求存在 XYZ 字段。
+
+体素边长必须为有限正数，单位与坐标一致。网格以原点为界，负坐标按向下取整划分。结果按体素 Z、Y、X 升序排列。每个体素按下表合并。
+
+| 字段 | 处理方式 |
+| --- | --- |
+| `x`、`y`、`z` | 三个字段必须都是单分量 Float32 或 Float64。跳过任一坐标非有限的点，输出剩余点的质心。 |
+| 整数字段和名为 `sid`、`label`、`rgb`、`rgba` 的字段 | 按输入行序复制体素内第一个有效点的原始字节，包含浮点格式的标识和打包颜色。 |
+| 其他 Float32、Float64 字段，如 `intensity`、`distance` | 逐分量对有限值取平均，某分量全部非有限时沿用首点该分量。法线分量不会自动归一化。 |
+
+额外的浮点标识可用 `Filter.VoxelDownSample(source, 0.02, "scan_id", "channel")` 指定保留首点原值。字段名区分大小写，不存在的字段和 XYZ 坐标名会触发参数异常。
+
+两种滤波的输出都是单行点云，保留字段顺序、类型、分量数和传感器位姿。需要精确保留字段字节时请用二进制保存。若要用本地桌面场景复核读写，可在构建原生库后运行 `./tests/AlgorithmSmoke/run.ps1 -TableScene <PCD路径>`。
 
 ## 三角网格
 
@@ -669,7 +814,7 @@ output.Save("triangle.ply");
 
 ## 资源释放
 
-`PointCloudXYZ`、`PointCloudXYZI`、`PointCloudXYZRGB`、`PointCloudXYZRGBA`、`PointCloudNormal`、`PointCloudPointNormal`、`PointIndices`、`KdTreeIndex`、`OctreeIndex`、`OctreePointCloudChangeDetector`、`PcdFields`、`PolygonMesh` 都实现了 `IDisposable`，内部用 `SafeHandle` 管理 native 指针：
+`PointCloudXYZ`、`PointCloudXYZI`、`PointCloudXYZRGB`、`PointCloudXYZRGBA`、`PointCloudNormal`、`PointCloudPointNormal`、`PointIndices`、`KdTreeIndex`、`OctreeIndex`、`OctreePointCloudChangeDetector`、`OctreePointCloudEncoder`、`OctreePointCloudDecoder`、`PcdFields`、`PolygonMesh` 都实现了 `IDisposable`，内部用 `SafeHandle` 管理 native 指针：
 
 ```csharp
 using (var cloud = new PointCloudXYZ())

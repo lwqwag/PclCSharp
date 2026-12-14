@@ -288,6 +288,49 @@ namespace
         require(residual(output) < residual(input), "MLS did not reduce the plane residual");
     }
 
+    void smoothingNormals()
+    {
+        const auto noisy = makePlane(true);
+        Cloud xyz;
+        pcl::PointCloud<pcl::PointNormal> result;
+        require(cloudMovingLeastSquares(&noisy, &xyz, .5, 2) == 0 &&
+                cloudMovingLeastSquaresWithNormals(&noisy, &result, .5, 2) == 0, "MLS outputs failed");
+        require(result.size() == noisy.size() && result.size() == xyz.size(), "MLS output count");
+        bool curved = false;
+        for (std::size_t i = 0; i < result.size(); ++i)
+        {
+            const auto& p = result[i];
+            require(near(p.x, xyz[i].x) && near(p.y, xyz[i].y) && near(p.z, xyz[i].z),
+                    "MLS normal output changed smoothed positions");
+            require(near(p.getNormalVector3fMap().norm(), 1) && std::abs(p.normal_z) > .95, "Noisy plane normal");
+            require(p.curvature >= 0 && p.curvature < .05, "Invalid MLS curvature");
+            curved |= p.curvature > 1e-6f;
+        }
+        require(curved, "Noisy plane curvature was never populated");
+
+        auto tilted = makePlane();
+        for (auto& p : tilted) p.z = 1 + .5f * p.x - .25f * p.y;
+        tilted.emplace_back(20, 20, 20);
+        require(cloudMovingLeastSquaresWithNormals(&tilted, &result, .55, 1) == 0 &&
+                result.size() + 1 == tilted.size(), "MLS must skip the isolated point");
+        for (const auto& p : result)
+        {
+            require(near(p.z, 1 + .5 * p.x - .25 * p.y), "Tilted plane projection");
+            const double dot = (-2 * p.normal_x + p.normal_y + 4 * p.normal_z) / std::sqrt(21.0);
+            require(near(std::abs(dot), 1) && near(p.curvature, 0), "Tilted plane normal or curvature");
+        }
+        const auto size = result.size();
+        require(cloudMovingLeastSquaresWithNormals(&tilted, &result, 0, 2) == invalid_argument &&
+                cloudMovingLeastSquaresWithNormals(&tilted, &result, .5, 46340) == invalid_argument,
+                "Invalid MLS parameters");
+        tilted[0].x = std::numeric_limits<float>::quiet_NaN();
+        require(cloudMovingLeastSquaresWithNormals(&tilted, &result, .5, 2) == invalid_argument &&
+                result.size() == size, "Bad input changed the previous MLS result");
+        tilted.clear();
+        require(cloudMovingLeastSquaresWithNormals(&tilted, &result, .5, 2) == 0 && result.empty(),
+                "Empty input should clear the output");
+    }
+
     void hulls()
     {
         const auto input = makePlane();
@@ -516,6 +559,136 @@ namespace
         require(octreeIndexVoxelSearch(oct.get(), 101, 0, 0, ids, 6) == 0, "Outside octree");
     }
 
+    void shotMatching()
+    {
+        auto input = makePlane(true);
+        pcl::PointCloud<pcl::Normal> normals;
+        normals.resize(input.size());
+        for (auto& normal : normals) normal.getNormalVector3fMap() = Eigen::Vector3f::UnitZ();
+        const int indices[] = { 32, 9, 24 };
+        float frames[3 * 9], shot[3 * 352];
+        require(cloudComputeKeypointFeatures(&input, &normals, 0.55, indices, 3, frames, shot) == 0,
+            "Indexed BOARD and SHOT failed");
+        for (int i = 0; i < 3; ++i)
+        {
+            double norm = 0;
+            for (int j = 0; j < 352; ++j) norm += shot[i * 352 + j] * shot[i * 352 + j];
+            require(std::isfinite(frames[9 * i]) && near(norm, 1), "SHOT did not search the full surface");
+        }
+        int invalid = static_cast<int>(input.size());
+        require(cloudComputeKeypointFeatures(&input, &normals, 0.55, &invalid, 1, frames, shot) == invalid_argument,
+            "Invalid keypoint accepted");
+
+        float model[3 * 352]{}, scene[4 * 352]{}, distances[4]{};
+        int modelRows[4]{}, sceneRows[4]{};
+        model[352] = scene[352] = 0.75f;
+        model[2 * 352 - 1] = std::numeric_limits<float>::quiet_NaN();
+        model[2 * 352] = scene[3 * 352] = 1;
+        scene[2 * 352] = 0.5f;
+        scene[4 * 352 - 1] = std::numeric_limits<float>::infinity();
+        require(cloudMatchShot352(model, 3, scene, 4, 0.25, modelRows, sceneRows, distances) == 1 &&
+            modelRows[0] == 2 && sceneRows[0] == 1 && near(distances[0], 0.0625),
+            "SHOT row mapping, invalid rows or strict squared threshold");
+        require(cloudMatchShot352(model, 2, scene, 4, 0.25, modelRows, sceneRows, distances) == 0,
+            "Invalid model descriptors should produce no matches");
+    }
+
+    void hypotheses()
+    {
+        Cloud target, wrong;
+        for (int i = 0; i < 20; ++i)
+            for (int j = 0; j < 20; ++j)
+            {
+                target.emplace_back(i * 0.01f, j * 0.01f, 1.f);
+                wrong.emplace_back(i * 0.01f + 0.4f, j * 0.01f, 1.f);
+            }
+        const Cloud* models[] = { &wrong, &target };
+        unsigned char mask[] = { 1, 0 };
+        auto verify = [&](float radius, int clutter) {
+            return cloudVerifyHypotheses(&target, models, 2, 0.005f, 0.01f, radius, 0.01f, 0,
+                1, 0.03f, 5, clutter, 0.01f, mask);
+        };
+        for (int clutter : { 0, 1 })
+        {
+            require(verify(0.04f, clutter) == 0 && mask[0] == 0 && mask[1] == 1,
+                "GHV must accept the aligned plane and reject the displaced plane");
+            std::fill_n(mask, 2, 2);
+        }
+        Cloud partial = target;
+        for (auto& point : partial)
+            if (point.x > .14f) point.getVector3fMap() *= .8f;
+        require(cloudVerifyHypotheses(&partial, models, 2, 0.005f, 0.01f, 0.04f, 0.01f, 1,
+            1, 0.03f, 5, 1, 0.01f, mask) == 0 && mask[0] == 0 && mask[1] == 1,
+            "GHV must retain a partially occluded plane");
+        require(verify(.001f, 1) == invalid_argument, "GHV accepted a scene without valid normals");
+        require(verify(0, 1) == invalid_argument, "GHV invalid normal radius");
+        models[1] = nullptr;
+        require(verify(0.04f, 1) == invalid_argument, "GHV accepted a missing candidate");
+    }
+
+    void octreeCompression()
+    {
+        using Owner = std::unique_ptr<void, decltype(&octreeCodecDestroy)>;
+        require(!octreeCodecCreate(3, 0), "Unknown compression profile");
+        Owner encoder(octreeCodecCreate(1, 0), octreeCodecDestroy);
+        Owner decoder(octreeCodecCreate(1, 1), octreeCodecDestroy);
+        require(encoder && decoder, "Codec allocation");
+        Cloud input = makePlane(), output;
+        auto encode = [&](bool expectKey) {
+            const char* data = nullptr;
+            int key = -1;
+            const int count = octreeCodecEncode(encoder.get(), &input, 0, &data, &key);
+            require(count > 0 && data && key == int(expectKey), "Unexpected frame type");
+            return std::vector<char>(data, data + count);
+        };
+        auto decode = [&](const std::vector<char>& frame) {
+            return octreeCodecDecode(decoder.get(), frame.data(), static_cast<int>(frame.size()), &output, 0);
+        };
+        const auto first = encode(true);
+        input[10].z += .02f;
+        const auto second = encode(false);
+        input[12].z += .03f;
+        const auto third = encode(false);
+        require(decode(second) == invalid_argument && output.empty(), "Missing key frame");
+        require(decode(first) == 0 && output.size() == input.size(), "Decode XYZ key frame");
+        const auto original = output;
+        for (int n : {0, 1, 25, static_cast<int>(second.size()) - 1})
+            require(octreeCodecDecode(decoder.get(), second.data(), n, &output, 0) == invalid_argument,
+                    "Truncated data");
+        auto damaged = second;
+        damaged[damaged.size() / 2] ^= 1;
+        require(decode(damaged) == invalid_argument && decode(third) == invalid_argument, "Corruption or dropped frame");
+        require(output.size() == original.size() && output[0].x == original[0].x, "Rejected frame changed output");
+        require(decode(second) == 0 && decode(third) == 0, "Valid retry after bad data");
+        for (const auto& p : input)
+            require(std::any_of(output.begin(), output.end(), [&](const auto& q) {
+                return (p.getVector3fMap() - q.getVector3fMap()).norm() < .005;
+            }), "Predicted XYZ point exceeded tolerance");
+        octreeCodecReset(decoder.get());
+        require(decode(third) == invalid_argument, "Reset retained prediction history");
+        octreeCodecReset(encoder.get());
+        require(decode(encode(true)) == 0, "Resume from key frame");
+
+        pcl::PointCloud<pcl::PointXYZRGBA> colors, restored;
+        pcl::PointXYZRGBA p;
+        p.x = .125f; p.y = -.25f; p.z = .5f;
+        p.r = 237; p.g = 113; p.b = 42; p.a = 7;
+        colors.push_back(p);
+        const char* data = nullptr;
+        int key = 0;
+        const int length = octreeCodecEncode(encoder.get(), &colors, 1, &data, &key);
+        require(length > 0 && key == 1, "Changing point type needs a key frame");
+        require(octreeCodecDecode(decoder.get(), data, length, &output, 0) == invalid_argument, "Mismatched cloud type");
+        require(octreeCodecDecode(decoder.get(), data, length, &restored, 1) == 0 && restored.size() == 1,
+                "Decode RGBA");
+        const auto& q = restored[0];
+        require(std::abs(q.r - p.r) <= 7 && std::abs(q.g - p.g) <= 7 && std::abs(q.b - p.b) <= 7 && q.a == 255,
+                "RGB precision or alpha");
+        input.clear();
+        require(octreeCodecEncode(encoder.get(), &input, 0, &data, &key) == invalid_argument && !data,
+                "Empty frame");
+    }
+
     void octreeChange()
     {
         require(!octreeChangeCreate(0), "Accepted zero resolution");
@@ -587,6 +760,66 @@ namespace
             "Expected a null index to be rejected");
     }
 
+
+    void pcdFieldsFilters()
+    {
+        namespace fs = std::filesystem;
+        const auto path = fs::temp_directory_path() / "pclcsharp_dynamic_filters.pcd";
+        {
+            std::ofstream out(path);
+            out << "VERSION 0.7\nFIELDS x y z intensity distance sid\n"
+                << "SIZE 4 4 4 4 4 4\nTYPE F F F F F F\nCOUNT 1 1 1 1 1 1\n"
+                << "WIDTH 2\nHEIGHT 2\nVIEWPOINT 1 2 3 1 0 0 0\nPOINTS 4\nDATA ascii\n"
+                << "0.25 0 0 10 2 101\n0.75 0 0 30 4 203\n-0.25 0 0 4 5 304\nnan 0 0 8 9 405\n";
+        }
+        using Owner = std::unique_ptr<void, decltype(&pcdFieldsDestroy)>;
+        Owner input(pcdFieldsLoad(path.string().c_str()), pcdFieldsDestroy);
+        fs::remove(path);
+        require(input && pcdFieldsPointCount(input.get()) == 4, "Load dynamic fields");
+        auto check = [](void* handle, const char* field, std::vector<float> expected) {
+            std::vector<float> data(expected.size());
+            const int bytes = static_cast<int>(data.size() * sizeof(float));
+            require(pcdFieldsCopyField(handle, field, reinterpret_cast<unsigned char*>(data.data()), bytes) == bytes &&
+                    data == expected, "Incorrect dynamic field values");
+        };
+
+        void* output = nullptr;
+        const int rows[] = {2, 1, 2, 0};
+        require(pcdFieldsExtractIndices(input.get(), rows, 4, 0, &output) == 0, "Extract rows");
+        Owner selected(output, pcdFieldsDestroy);
+        check(selected.get(), "sid", {304, 203, 101});
+        require(pcdFieldsExtractIndices(input.get(), rows, 4, 1, &output) == 0, "Complement");
+        Owner rest(output, pcdFieldsDestroy);
+        check(rest.get(), "sid", {405});
+        const int invalid = 4;
+        require(pcdFieldsExtractIndices(input.get(), &invalid, 1, 0, &output) == invalid_argument && !output,
+                "Out-of-range extraction");
+        require(pcdFieldsVoxelDownSample(input.get(), 0, nullptr, 0, &output) == invalid_argument && !output,
+                "Zero leaf size");
+        const int x = 0;
+        require(pcdFieldsVoxelDownSample(input.get(), 1, &x, 1, &output) == invalid_argument && !output,
+                "XYZ must use centroids");
+        require(pcdFieldsVoxelDownSample(input.get(), 1, nullptr, 0, &output) == 0, "Voxel filter");
+        Owner reduced(output, pcdFieldsDestroy);
+        require(pcdFieldsFieldCount(reduced.get()) == 6 && pcdFieldsPointCount(reduced.get()) == 2, "Voxel shape");
+        check(reduced.get(), "x", {-.25f, .5f});
+        check(reduced.get(), "distance", {5, 3});
+        check(reduced.get(), "intensity", {4, 20});
+        check(reduced.get(), "sid", {304, 101});
+        const int distance = 4;
+        require(pcdFieldsVoxelDownSample(selected.get(), 1, &distance, 1, &output) == 0, "Chained voxel filter");
+        Owner kept(output, pcdFieldsDestroy);
+        check(kept.get(), "distance", {5, 4});
+        check(kept.get(), "sid", {304, 203});
+        check(input.get(), "sid", {101, 203, 304, 405});
+        input.reset();
+        require(pcdFieldsSave(reduced.get(), path.string().c_str(), 1) == 0, "Save dynamic fields");
+        Owner loaded(pcdFieldsLoad(path.string().c_str()), pcdFieldsDestroy);
+        fs::remove(path);
+        check(loaded.get(), "intensity", {4, 20});
+        check(loaded.get(), "distance", {5, 3});
+        check(loaded.get(), "sid", {304, 101});
+    }
 
     void pcdFieldsWrite()
     {
@@ -1243,6 +1476,46 @@ namespace
         meshDestroy(mesh);
     }
 
+
+    void bspline()
+    {
+        Cloud surface;
+        for (int x = -12; x <= 12; ++x)
+            for (int y = -12; y <= 12; ++y)
+            {
+                const float px = x * 0.1f;
+                const float py = y * 0.1f;
+                surface.emplace_back(px, py, 0.2f * (px * px + py * py));
+            }
+
+        void* mesh = meshFitBSplineSurface(&surface, 3, 2, 3, 64, 0.2, 1.0, 0.2, 0.0);
+        require(mesh != nullptr, "B-spline surface fitting failed");
+        require(meshPolygonCount(mesh) > 0, "B-spline surface has no polygons");
+        meshDestroy(mesh);
+
+        void* trimmed = meshFitTrimmedBSplineSurface(&surface, 3, 2, 3, 64, 0.2, 1.0, 0.2, 0.0);
+        require(trimmed != nullptr, "Trimmed B-spline surface fitting failed");
+        require(meshPolygonCount(trimmed) > 0, "Trimmed B-spline surface has no polygons");
+        meshDestroy(trimmed);
+
+        Cloud circle;
+        for (int i = 0; i < 64; ++i)
+        {
+            const float angle = static_cast<float>(i) * 2.0f * 3.14159265358979323846f / 64.0f;
+            circle.emplace_back(std::cos(angle), std::sin(angle), 0.0f);
+        }
+
+        const int required = surfaceFitBSplineCurve2D(
+            &circle, 3, 10, 2, 0.000001, 1.0, 8, nullptr, 0);
+        require(required < 0, "B-spline curve probe did not report the required size");
+        std::vector<float> sampled(static_cast<std::size_t>(-required));
+        const int count = surfaceFitBSplineCurve2D(
+            &circle, 3, 10, 2, 0.000001, 1.0, 8, sampled.data(),
+            static_cast<int>(sampled.size()));
+        require(count > 0, "B-spline curve fitting produced no samples");
+        require(count * 3 == -required, "B-spline curve sample count is inconsistent");
+    }
+
     struct TestCase
     {
         std::string_view name;
@@ -1259,6 +1532,7 @@ namespace
         { "normal_consensus", normalConsensus },
         { "ground", ground },
         { "smoothing", smoothing },
+        { "smoothing_normals", smoothingNormals },
         { "hulls", hulls },
         { "icp", icp },
         { "gicp", gicp },
@@ -1268,18 +1542,23 @@ namespace
         { "search_index", searchIndex },
         { "round_models", roundModels },
         { "subset_search", subsetSearch },
+        { "octree_compression", octreeCompression },
         { "octree_change", octreeChange },
+        { "pcd_fields_filters", pcdFieldsFilters },
         { "pcd_fields_write", pcdFieldsWrite },
         { "conditional_removal", conditionalFiltering },
         { "feature_variants", featureVariants },
         { "uniform_sampling", uniformSampling },
         { "grouping", grouping },
+        { "shot_matching", shotMatching },
+        { "hypotheses", hypotheses },
         { "range_image", rangeImage },
         { "point_with_range", pointWithRange },
         { "narf", narf },
         { "ism", ism },
         { "version", version },
         { "mesh_reconstruction", meshReconstruction },
+        { "bspline", bspline },
         { "typed_filters", typedFilters },
         { "typed_point_clouds", typedPointClouds },
         { "invalid_input", invalidInput },

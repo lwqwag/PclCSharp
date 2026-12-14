@@ -124,6 +124,76 @@ namespace
     }
 }
 
+static int voteHough(
+    const Cloud::ConstPtr& modelCloud, const ReferenceFrameCloud::Ptr& modelFrames,
+    const Cloud::ConstPtr& sceneCloud, const ReferenceFrameCloud::Ptr& sceneFrames,
+    const pcl::Correspondences& correspondences, double binSize, double houghThreshold,
+    int* clusterOffsets, int offsetCapacity,
+    int* clusterQuery, int* clusterMatch, float* clusterDistances, int correspondenceCapacity,
+    float* transforms, int transformCapacity)
+{
+    pcl::Hough3DGrouping<pcl::PointXYZ, pcl::PointXYZ, pcl::ReferenceFrame, pcl::ReferenceFrame> grouping;
+    grouping.setInputCloud(modelCloud);
+    grouping.setInputRf(modelFrames);
+    grouping.setSceneCloud(sceneCloud);
+    grouping.setSceneRf(sceneFrames);
+    grouping.setModelSceneCorrespondences(
+        pcl::CorrespondencesConstPtr(new pcl::Correspondences(correspondences)));
+    grouping.setHoughBinSize(binSize);
+    grouping.setHoughThreshold(houghThreshold);
+
+    std::vector<Eigen::Matrix4f, Eigen::aligned_allocator<Eigen::Matrix4f>> transformations;
+    std::vector<pcl::Correspondences> clusters;
+    grouping.recognize(transformations, clusters);
+    if (transformations.size() != clusters.size())
+        return -5;
+
+    return writeOutput(
+        clusters, transformations, clusterOffsets, offsetCapacity,
+        clusterQuery, clusterMatch, clusterDistances, correspondenceCapacity,
+        transforms, transformCapacity);
+}
+
+PCL_CSHARP_EXPORT int __stdcall hough3DGroupingWithFrames(
+    const Cloud* model, const float* modelAxes,
+    const Cloud* scene, const float* sceneAxes,
+    const int* query, const int* match, const float* distances, int correspondenceCount,
+    double binSize, double houghThreshold,
+    int* clusterOffsets, int offsetCapacity,
+    int* clusterQuery, int* clusterMatch, float* clusterDistances, int correspondenceCapacity,
+    float* transforms, int transformCapacity)
+{
+    if (!model || !scene || !modelAxes || !sceneAxes || !hasFinitePoints(*model) || !hasFinitePoints(*scene) ||
+        !(binSize > 0) || !std::isfinite(binSize) || !(houghThreshold > 0) || !std::isfinite(houghThreshold))
+        return invalid_argument;
+    try
+    {
+        pcl::Correspondences pairs;
+        if (!buildCorrespondences(query, match, distances, correspondenceCount,
+            static_cast<int>(model->size()), static_cast<int>(scene->size()), pairs)) return invalid_argument;
+        auto load = [](const float* data, std::size_t count) {
+            auto frames = std::make_shared<ReferenceFrameCloud>();
+            frames->resize(count);
+            for (std::size_t i = 0; i < count; ++i)
+                std::copy_n(data + i * 9, 9, (*frames)[i].rf);
+            return frames;
+        };
+        auto m = load(modelAxes, model->size());
+        auto s = load(sceneAxes, scene->size());
+        auto invalid = [](const pcl::ReferenceFrame& frame) {
+            return !std::all_of(frame.rf, frame.rf + 9, [](float x) { return std::isfinite(x); });
+        };
+        pairs.erase(std::remove_if(pairs.begin(), pairs.end(), [&](const pcl::Correspondence& p) {
+            return invalid((*m)[p.index_query]) || invalid((*s)[p.index_match]);
+        }), pairs.end());
+        if (pairs.size() < 3) return 0;
+        return voteHough(view(model), m, view(scene), s, pairs, binSize, houghThreshold,
+            clusterOffsets, offsetCapacity, clusterQuery, clusterMatch, clusterDistances,
+            correspondenceCapacity, transforms, transformCapacity);
+    }
+    catch (...) { return algorithm_failed; }
+}
+
 PCL_CSHARP_EXPORT int __stdcall hough3DGrouping(
     const Cloud* model, const void* modelNormalsPointer,
     const Cloud* scene, const void* sceneNormalsPointer,
@@ -160,25 +230,9 @@ PCL_CSHARP_EXPORT int __stdcall hough3DGrouping(
         if (modelFrames->size() != model->size() || sceneFrames->size() != scene->size())
             return -3;
 
-        pcl::Hough3DGrouping<pcl::PointXYZ, pcl::PointXYZ, pcl::ReferenceFrame, pcl::ReferenceFrame> grouping;
-        grouping.setInputCloud(modelCloud);
-        grouping.setInputRf(modelFrames);
-        grouping.setSceneCloud(sceneCloud);
-        grouping.setSceneRf(sceneFrames);
-        grouping.setModelSceneCorrespondences(
-            pcl::CorrespondencesConstPtr(new pcl::Correspondences(correspondences)));
-        grouping.setHoughThreshold(houghThreshold);
-
-        std::vector<Eigen::Matrix4f, Eigen::aligned_allocator<Eigen::Matrix4f>> transformations;
-        std::vector<pcl::Correspondences> clusters;
-        grouping.recognize(transformations, clusters);
-        if (transformations.size() != clusters.size())
-            return -5;
-
-        return writeOutput(
-            clusters, transformations, clusterOffsets, offsetCapacity,
-            clusterQuery, clusterMatch, clusterDistances, correspondenceCapacity,
-            transforms, transformCapacity);
+        return voteHough(modelCloud, modelFrames, sceneCloud, sceneFrames, correspondences, 1.0, houghThreshold,
+            clusterOffsets, offsetCapacity, clusterQuery, clusterMatch, clusterDistances,
+            correspondenceCapacity, transforms, transformCapacity);
     }
     catch (...)
     {
