@@ -4,7 +4,7 @@ using System.Linq;
 using PclCSharp;
 using PointCloudSharp;
 
-internal static class Program
+internal static partial class Program
 {
     private static void Require(bool condition, string message)
     {
@@ -20,7 +20,17 @@ internal static class Program
 
     private static void Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--benchmark-features")
+        {
+            BenchmarkParallelFeatures();
+            return;
+        }
+
+        TestParallelFeatures();
         TestRecognition();
+        TestPrerejectiveRegistration();
+        TestCurvatureWeightedCorrespondences();
+        TestIncrementalRegistration();
         TestMlsNormals();
         TestPcdFilters();
         if (args.Length > 0) TestTableScene(args[0]);
@@ -102,6 +112,262 @@ internal static class Program
         Expect<ArgumentException>(() => Recognition.MatchShot352(new float[7], sd));
         Expect<ArgumentOutOfRangeException>(() => Recognition.GlobalHypothesesVerification(scene, new[] { refined }, normalRadius: 0));
         Require(Recognition.GlobalHypothesesVerification(scene, Array.Empty<PointCloudXYZ>()).Length == 0, "No candidates");
+    }
+
+    private static void TestPrerejectiveRegistration()
+    {
+        const double angle = 2 * Math.PI / 3;
+        const double tx = .8, ty = -.45, tz = .16;
+        const double normalRadius = .026, featureRadius = .055;
+        const double coarseDistance = .012, fineDistance = .025;
+        const float minimumOverlap = .7f;
+        double cos = Math.Cos(angle), sin = Math.Sin(angle);
+
+        using var source = new PointCloudXYZ();
+        using var target = new PointCloudXYZ();
+        using var lowOverlap = new PointCloudXYZ();
+        for (int i = -16; i <= 16; ++i)
+            for (int j = -14; j <= 14; ++j)
+            {
+                double x = .01 * (i + .2 + .04 * Math.Cos(i + j));
+                double y = .01 * (j + .3 + .05 * Math.Sin(i - j));
+                double z = 1.4 + .02 * Math.Sin(32 * x + 11 * y) + .013 * Math.Cos(47 * y - 9 * x)
+                    + .01 * Math.Sin(90 * x * y + 17 * x);
+                source.Push(x, y, z);
+                double shiftedX = cos * x - sin * y + tx;
+                double shiftedY = sin * x + cos * y + ty;
+                target.Push(shiftedX, shiftedY, z + tz + .0002 * Math.Sin(i * 17 + j * 23));
+                // Only this dense corner patch is shared by the low-overlap pair.
+                if (i <= -10 && j <= -8)
+                    lowOverlap.Push(shiftedX, shiftedY, z + tz);
+            }
+        for (int i = 0; i < 7; ++i)
+            for (int j = 0; j < 7; ++j)
+                target.Push(1.3 + .01 * i, -.1 + .01 * j, 1.7 + .005 * Math.Sin(.5 * i + j));
+        int sourceCount = source.Size;
+
+        (double Rotation, double Translation) PoseError(float[] matrix)
+        {
+            // Measure the relative rotation with atan2 to retain accuracy for small angles.
+            double trace = cos * (matrix[0] + matrix[5]) + sin * (matrix[4] - matrix[1]) + matrix[10];
+            double skewX = matrix[9] + sin * matrix[2] - cos * matrix[6];
+            double skewY = cos * matrix[2] + sin * matrix[6] - matrix[8];
+            double skewZ = cos * (matrix[4] - matrix[1]) - sin * (matrix[0] + matrix[5]);
+            double rotation = Math.Atan2(Math.Sqrt(skewX * skewX + skewY * skewY + skewZ * skewZ), trace - 1);
+            double dx = matrix[3] - tx, dy = matrix[7] - ty, dz = matrix[11] - tz;
+            return (rotation, Math.Sqrt(dx * dx + dy * dy + dz * dz));
+        }
+
+        using var output = new PointCloudXYZ();
+        Require(!Registration.IterativeClosestPoint(source, target, output, fineDistance).Converged,
+            "The large initial displacement should defeat ICP without a guess");
+
+        var coarse = Registration.SampleConsensusPrerejective(source, target, output,
+            normalRadius, featureRadius, coarseDistance, inlierFraction: minimumOverlap);
+        Require(coarse.Converged && output.Size == sourceCount, "FPFH prerejective alignment did not converge");
+        var coarseError = PoseError(coarse.Transformation);
+        Require(coarseError.Rotation < .20 && coarseError.Translation < .06,
+            $"Coarse source-to-target error: rotation {coarseError.Rotation:G4} rad, translation {coarseError.Translation:G4}");
+
+        var refined = Registration.PrerejectiveThenIcp(source, target, output,
+            normalRadius, featureRadius, coarseDistance, fineDistance, inlierFraction: minimumOverlap);
+        Require(refined.Converged && output.Size == sourceCount, "Coarse-to-fine ICP did not converge");
+        var refinedError = PoseError(refined.Transformation);
+        double pairedSquaredError = 0;
+        for (int i = 0; i < sourceCount; ++i)
+        {
+            var actual = output[i];
+            var expected = target[i];
+            double dx = actual.X - expected.X, dy = actual.Y - expected.Y, dz = actual.Z - expected.Z;
+            pairedSquaredError += dx * dx + dy * dy + dz * dz;
+        }
+        double rms = Math.Sqrt(pairedSquaredError / sourceCount);
+        string refinedErrors = $"Prerejective + ICP: rotation error {refinedError.Rotation:G4} rad, translation error {refinedError.Translation:G4}, RMS {rms:G4}";
+        Require(refinedError.Rotation < .02 && refinedError.Translation < .004 && rms < .0015, refinedErrors);
+        Console.WriteLine(refinedErrors);
+
+        output.Clear();
+        output.Push(19, -27, 51);
+        var identity = new float[] { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+        void CheckFailure(RegistrationResult result, string scenario)
+        {
+            Require(!result.Converged && result.Transformation.SequenceEqual(identity) &&
+                double.IsPositiveInfinity(result.FitnessScore), $"{scenario} should report no usable pose");
+            Require(output.Size == 1, "Rejected alignment changed the caller's output size");
+            var sentinel = output[0];
+            Require(sentinel.X == 19 && sentinel.Y == -27 && sentinel.Z == 51,
+                "Rejected alignment changed the caller's output point");
+        }
+
+        // The target's deterministic noise exceeds this ICP cutoff, even with a usable coarse pose.
+        const double tinyFineDistance = 1e-9;
+        using var rejectedIcpOutput = new PointCloudXYZ();
+        Require(!Registration.IterativeClosestPoint(source, target, rejectedIcpOutput, tinyFineDistance,
+                initialTransform: coarse.Transformation).Converged,
+            "The ICP cutoff should reject correspondence after successful coarse alignment");
+        CheckFailure(Registration.PrerejectiveThenIcp(source, target, output,
+            normalRadius, featureRadius, coarseDistance, tinyFineDistance, inlierFraction: minimumOverlap),
+            "Failed ICP refinement");
+
+        Require(lowOverlap.Size == 49 && lowOverlap.Size < .06 * sourceCount, "The low-overlap fixture must share only a small patch");
+        CheckFailure(Registration.SampleConsensusPrerejective(source, lowOverlap, output,
+            normalRadius, featureRadius, coarseDistance, maxIterations: 1000, inlierFraction: minimumOverlap),
+            "Low overlap during coarse alignment");
+        CheckFailure(Registration.PrerejectiveThenIcp(source, lowOverlap, output,
+            normalRadius, featureRadius, coarseDistance, fineDistance, maxIterations: 1000, inlierFraction: minimumOverlap),
+            "Low overlap during coarse-to-fine alignment");
+
+        Expect<ArgumentOutOfRangeException>(() => Registration.SampleConsensusPrerejective(source, target, output,
+            normalRadius, featureRadius, coarseDistance, inlierFraction: 1.01f));
+        Expect<ArgumentOutOfRangeException>(() => Registration.PrerejectiveThenIcp(source, target, output,
+            normalRadius, featureRadius, coarseDistance, double.NaN));
+    }
+
+    private static void TestCurvatureWeightedCorrespondences()
+    {
+        const float shift = .018f;
+        const double tolerance = .0002;
+        const float curvature = .12f;
+        using var source = new PointCloudPointNormal();
+        using var target = new PointCloudPointNormal();
+        using var output = new PointCloudPointNormal();
+        for (int i = 0; i < 8; ++i)
+        {
+            double x = (i & 1) * .13 + .007 * Math.Sin(i);
+            double y = ((i >> 1) & 1) * .18;
+            double z = ((i >> 2) & 1) * .16;
+            source.Push(x, y, z, 0, 0, 1, curvature);
+            target.Push(x, y, z, 0, 0, 1, .3);
+            target.Push(x + shift, y, z, 0, 0, 1, curvature);
+        }
+
+        var xyzOnly = Registration.IterativeClosestPointNonLinear(source, target, output, .045, curvatureWeight: 0);
+        Require(xyzOnly.Converged && Math.Abs(xyzOnly.Transformation[3]) < tolerance,
+            "Zero curvature weight should select the coincident target points");
+
+        var guess = new float[] { 1, 0, 0, .004f, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+        var weighted = Registration.IterativeClosestPointNonLinear(source, target, output, .045,
+            curvatureWeight: 1, initialTransform: guess);
+        Require(weighted.Converged && Math.Abs(weighted.Transformation[3] - shift) < tolerance &&
+            Math.Abs(weighted.Transformation[7]) < tolerance && Math.Abs(weighted.Transformation[11]) < tolerance,
+            $"Curvature weight should select the shifted targets, converged {weighted.Converged}, " +
+            $"translation ({weighted.Transformation[3]:G5}, {weighted.Transformation[7]:G5}, {weighted.Transformation[11]:G5})");
+        Require(output.Size == source.Size, "Curvature-weighted output size");
+        for (int i = 0; i < output.Size; ++i)
+        {
+            var actual = output[i];
+            var expected = target[2 * i + 1];
+            Require(Math.Abs(actual.X - expected.X) < tolerance && Math.Abs(actual.Y - expected.Y) < tolerance &&
+                Math.Abs(actual.Z - expected.Z) < tolerance && actual.Curvature == curvature,
+                "Weighted ICP should preserve the source curvature and align to the matching target");
+        }
+
+        Expect<ArgumentOutOfRangeException>(() => Registration.IterativeClosestPointNonLinear(
+            source, target, output, .045, curvatureWeight: float.NaN));
+    }
+
+    private static void TestIncrementalRegistration()
+    {
+        const double maxDistance = .09;
+        const float curvatureWeight = .5f;
+        const double tx1 = .013, ty1 = -.017, tz1 = .009;
+        const double tx2 = -.021, ty2 = .010, tz2 = .014;
+        double cz = Math.Cos(.15), sz = Math.Sin(.15);
+        double cx = Math.Cos(-.14), sx = Math.Sin(-.14);
+
+        using var frame0 = new PointCloudPointNormal();
+        using var frame1 = new PointCloudPointNormal();
+        using var frame2 = new PointCloudPointNormal();
+        using var rejected = new PointCloudPointNormal();
+        for (int i = -2; i <= 2; ++i)
+            for (int j = -2; j <= 2; ++j)
+                for (int k = -1; k <= 2; ++k)
+                {
+                    double x = .12 * i + .008 * Math.Sin(3 * j + k);
+                    double y = .12 * j + .007 * Math.Cos(2 * i + k);
+                    double z = .12 * k + .009 * Math.Sin(i + 3 * j);
+                    double nx = .2 + .025 * i, ny = -.3 - .04 * j;
+                    double nz = Math.Sqrt(1 - nx * nx - ny * ny);
+                    double curvature = .02 + .003 * (i + 2) + .002 * (j + 2) + .001 * (k + 1);
+                    frame0.Push(x, y, z, nx, ny, nz, curvature);
+                    rejected.Push(x + 5, y, z, nx, ny, nz, curvature);
+
+                    // Generate each local frame by inverting its known pose into the preceding frame.
+                    double x1 = cz * (x - tx1) + sz * (y - ty1);
+                    double y1 = -sz * (x - tx1) + cz * (y - ty1);
+                    double z1 = z - tz1;
+                    double nx1 = cz * nx + sz * ny, ny1 = -sz * nx + cz * ny;
+                    frame1.Push(x1, y1, z1, nx1, ny1, nz, curvature);
+                    frame2.Push(x1 - tx2, cx * (y1 - ty2) + sx * (z1 - tz2),
+                        -sx * (y1 - ty2) + cx * (z1 - tz2), nx1, cx * ny1 + sx * nz,
+                        -sx * ny1 + cx * nz, curvature);
+                }
+
+        var identity = new double[] { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+        var firstPose = new[] { cz, -sz, 0, tx1, sz, cz, 0, ty1, 0, 0, 1, tz1, 0, 0, 0, 1 };
+        // Both rotations and translations change, so reversing the multiplication changes the answer.
+        var composedPose = new[]
+        {
+            cz, -sz * cx, sz * sx, cz * tx2 - sz * ty2 + tx1,
+            sz, cz * cx, -cz * sx, sz * tx2 + cz * ty2 + ty1,
+            0, sx, cx, tz2 + tz1,
+            0, 0, 0, 1
+        };
+
+        using var output = new PointCloudPointNormal();
+        void CheckPose(RegistrationResult fit, double[] expected, string description)
+        {
+            Require(fit.Converged && fit.Transformation.Length == 16, description + " did not converge");
+            double maxError = fit.Transformation.Zip(expected, (a, b) => Math.Abs(a - b)).Max();
+            Require(maxError < .001, $"{description} row-major pose error {maxError:G4}");
+        }
+
+        double CheckOutput(string description)
+        {
+            Require(output.Size == frame0.Size, description + " output size");
+            double squaredError = 0;
+            for (int i = 0; i < frame0.Size; ++i)
+            {
+                var expected = frame0[i];
+                var actual = output[i];
+                double dx = actual.X - expected.X, dy = actual.Y - expected.Y, dz = actual.Z - expected.Z;
+                squaredError += dx * dx + dy * dy + dz * dz;
+                Require(Math.Abs(actual.NormalX - expected.NormalX) < .001 &&
+                    Math.Abs(actual.NormalY - expected.NormalY) < .001 &&
+                    Math.Abs(actual.NormalZ - expected.NormalZ) < .001 && actual.Curvature == expected.Curvature,
+                    description + " normal orientation and curvature");
+            }
+            double rms = Math.Sqrt(squaredError / frame0.Size);
+            Require(rms < .0002, $"{description} paired RMS {rms:G4}");
+            return rms;
+        }
+
+        var pair = Registration.IterativeClosestPointNonLinear(frame1, frame0, output, maxDistance, curvatureWeight);
+        CheckPose(pair, firstPose, "Pairwise nonlinear ICP");
+        double pairRms = CheckOutput("Pairwise nonlinear ICP");
+
+        using var sequence = new IncrementalRegistration(maxDistance, curvatureWeight);
+        var first = sequence.AddFrame(frame0, output);
+        CheckPose(first, identity, "First frame");
+        Require(first.FitnessScore == 0, "First frame fitness");
+        CheckOutput("First frame");
+        var second = sequence.AddFrame(frame1, output);
+        CheckPose(second, firstPose, "Second frame");
+        CheckOutput("Second frame");
+
+        output.Clear();
+        var sentinel = new PointXYZNormal(21, -18, 12, 0, 1, 0, .37f);
+        output.Add(sentinel);
+        var failure = sequence.AddFrame(rejected, output);
+        Require(!failure.Converged && double.IsPositiveInfinity(failure.FitnessScore) &&
+            failure.Transformation.SequenceEqual(second.Transformation), "Rejected frame should retain the accepted pose");
+        Require(output.Size == 1 && output[0].Equals(sentinel), "Rejected frame should preserve the caller's output");
+
+        frame1.Clear(); // The sequence owns the accepted snapshot while the caller reuses its input buffer.
+        var third = sequence.AddFrame(frame2, output);
+        CheckPose(third, composedPose, "Third accepted frame");
+        double sequenceRms = CheckOutput("Third accepted frame");
+        Console.WriteLine($"Nonlinear ICP pair RMS {pairRms:G4}, three-frame RMS {sequenceRms:G4}");
     }
 
     private static void TestMlsNormals()

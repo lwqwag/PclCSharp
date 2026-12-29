@@ -7,11 +7,13 @@
 #include <limits>
 #include <memory>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <filesystem>
 #include <fstream>
 #include <vector>
 
+#include <Eigen/Geometry>
 #include <pcl/PCLPointField.h>
 #include <pcl/filters/conditional_removal.h>
 #include <pcl/point_types.h>
@@ -157,6 +159,145 @@ namespace
         }
         require(cloudEstimateFpfh(&input, 0.01, 0.02, descriptors.data(), count) == invalid_argument,
             "FPFH must reject neighborhoods without finite normals");
+    }
+
+    void parallelFeatures()
+    {
+        const int openmp = cloudFeaturesOpenMpAvailable();
+        require(openmp == 0 || openmp == 1, "OpenMP capability must be 0 or 1");
+        std::cout << "Feature OpenMP available: " << openmp << '\n';
+
+        Cloud input;
+        for (int i = 0; i < 48; ++i)
+            for (int j = 0; j < 43; ++j)
+            {
+                const double x = .01 * (i + .09 * std::sin(i + 2 * j));
+                const double y = .01 * (j + .12 * std::cos(2 * i - j));
+                const double z = .7 + .014 * std::sin(21 * x + 11 * y) + .011 * std::cos(35 * y - 4 * x)
+                    + .006 * std::sin(61 * x * y + 5 * x);
+                input.emplace_back(static_cast<float>(x), static_cast<float>(y), static_cast<float>(z));
+            }
+
+        const int count = static_cast<int>(input.size());
+        const int full_shot_size = count * 352;
+        constexpr double normal_radius = .029;
+        constexpr double fpfh_radius = .052;
+        constexpr double shot_radius = .064;
+        constexpr int neighbors = 20;
+        using NormalCloud = pcl::PointCloud<pcl::Normal>;
+
+        auto compare = [&](const std::vector<float>& serial, const std::vector<float>& threaded,
+            double tolerance, bool allow_nan, const char* feature, int threads)
+        {
+            const std::string context = std::string(feature) + " with " + std::to_string(threads) + " thread(s)";
+            require(serial.size() == threaded.size(), (context + " changed output size").c_str());
+            double max_error = 0;
+            std::size_t finite_count = 0;
+            for (std::size_t i = 0; i < serial.size(); ++i)
+            {
+                if (allow_nan && std::isnan(serial[i]))
+                {
+                    if (!std::isnan(threaded[i]))
+                        throw std::runtime_error(context + " changed validity at output index " + std::to_string(i));
+                    continue;
+                }
+                if (!std::isfinite(serial[i]) || !std::isfinite(threaded[i]))
+                    throw std::runtime_error(context + " produced non-finite output at index " + std::to_string(i));
+                ++finite_count;
+                max_error = (std::max)(max_error, std::abs(static_cast<double>(serial[i]) - threaded[i]));
+            }
+            require(finite_count != 0, (context + " did not produce any finite output").c_str());
+            if (!openmp || threads == 1) tolerance = 0;
+            require(max_error <= tolerance, (context + " maximum difference " + std::to_string(max_error)).c_str());
+        };
+
+        auto flatten = [](const NormalCloud& cloud)
+        {
+            std::vector<float> values;
+            values.reserve(cloud.size() * 4);
+            for (const auto& normal : cloud)
+            {
+                values.push_back(normal.normal_x);
+                values.push_back(normal.normal_y);
+                values.push_back(normal.normal_z);
+                values.push_back(normal.curvature);
+            }
+            return values;
+        };
+
+        std::vector<float> serial_radius(count * 4), radius(count * 4);
+        require(cloudEstimateNormals(&input, normal_radius, serial_radius.data(), count) == 0,
+            "Legacy radius normals failed");
+        NormalCloud serial_k, k;
+        require(cloudEstimateNormalsKSearch(&input, neighbors, &serial_k) == 0 && serial_k.size() == input.size(),
+            "Legacy K-neighbor normals failed");
+        const auto serial_k_values = flatten(serial_k);
+        std::vector<float> serial_fpfh(count * 33), fpfh(count * 33);
+        require(cloudEstimateFpfh(&input, normal_radius, fpfh_radius, serial_fpfh.data(), count) == 0,
+            "Legacy FPFH failed");
+        require(std::any_of(serial_fpfh.begin(), serial_fpfh.end(), [](float bin) { return bin > 0; }),
+            "FPFH produced no histogram");
+        std::vector<float> serial_shot(full_shot_size), shot(full_shot_size);
+        require(cloudComputeShot352(&input, &serial_k, shot_radius, serial_shot.data(), count) == 0,
+            "Legacy SHOT failed");
+        require(std::any_of(serial_shot.begin(), serial_shot.end(), [](float bin) { return bin > 0; }),
+            "SHOT produced no usable descriptor");
+
+        // A distant point has no usable BOARD frame. Repeated, disordered indices exercise row mapping.
+        Cloud sparse = input;
+        sparse.emplace_back(5, 6, 7);
+        NormalCloud sparse_normals = serial_k;
+        sparse_normals.emplace_back(0, 0, 1, 0);
+        const std::array<int, 5> indices{ 230, 8, 230, count, 1007 };
+        const int rows = static_cast<int>(indices.size());
+        std::vector<float> serial_subset_normals(rows * 4), subset_normals(rows * 4);
+        require(cloudEstimateNormalsIndices(&sparse, normal_radius, indices.data(), rows,
+            serial_subset_normals.data(), static_cast<int>(serial_subset_normals.size())) == 0,
+            "Legacy indexed normals failed");
+        require(std::isnan(serial_subset_normals[3 * 4]), "Expected an invalid normal at the isolated point");
+        std::vector<float> serial_frames(rows * 9), frames(rows * 9);
+        std::vector<float> serial_indexed_shot(rows * 352), indexed_shot(rows * 352);
+        require(cloudComputeKeypointFeatures(&sparse, &sparse_normals, shot_radius, indices.data(), rows,
+            serial_frames.data(), serial_indexed_shot.data()) == 0, "Legacy indexed SHOT failed");
+        require(std::isnan(serial_indexed_shot[3 * 352]), "Expected an invalid SHOT row at the isolated point");
+        require(std::equal(serial_indexed_shot.begin(), serial_indexed_shot.begin() + 352,
+            serial_indexed_shot.begin() + 2 * 352), "Repeated indices should repeat the SHOT row");
+
+        for (const int threads : { 1, 2, 4 })
+        {
+            require(cloudEstimateNormalsWithThreads(&input, normal_radius, radius.data(), count, threads) == 0,
+                "Threaded radius normals failed");
+            compare(serial_radius, radius, 1e-5, false, "Radius normals", threads);
+            require(cloudEstimateNormalsKSearchWithThreads(&input, neighbors, &k, threads) == 0 &&
+                k.size() == input.size() && k.is_dense == serial_k.is_dense, "Threaded K-neighbor normals failed");
+            compare(serial_k_values, flatten(k), 1e-5, false, "K-neighbor normals", threads);
+            require(cloudEstimateNormalsIndicesWithThreads(&sparse, normal_radius, indices.data(), rows,
+                subset_normals.data(), static_cast<int>(subset_normals.size()), threads) == 0,
+                "Threaded indexed normals failed");
+            compare(serial_subset_normals, subset_normals, 1e-5, true, "Indexed normals", threads);
+            require(cloudEstimateFpfhWithThreads(&input, normal_radius, fpfh_radius, fpfh.data(), count, threads) == 0,
+                "Threaded FPFH failed");
+            compare(serial_fpfh, fpfh, .001, false, "FPFH", threads);
+            require(cloudComputeKeypointFeaturesWithThreads(&input, &serial_k, shot_radius, nullptr, count,
+                nullptr, shot.data(), threads) == 0, "Threaded full-cloud SHOT failed");
+            compare(serial_shot, shot, .0001, true, "SHOT", threads);
+            require(cloudComputeKeypointFeaturesWithThreads(&sparse, &sparse_normals, shot_radius, indices.data(), rows,
+                frames.data(), indexed_shot.data(), threads) == 0, "Threaded indexed SHOT failed");
+            compare(serial_frames, frames, 0, true, "Indexed BOARD frames", threads);
+            compare(serial_indexed_shot, indexed_shot, .0001, true, "Indexed SHOT", threads);
+        }
+
+        for (const int threads : { 0, -1 })
+        {
+            require(cloudEstimateNormalsWithThreads(&input, normal_radius, radius.data(), count, threads) == invalid_argument &&
+                    cloudEstimateNormalsKSearchWithThreads(&input, neighbors, &k, threads) == invalid_argument &&
+                    cloudEstimateNormalsIndicesWithThreads(&sparse, normal_radius, indices.data(), rows,
+                        subset_normals.data(), static_cast<int>(subset_normals.size()), threads) == invalid_argument &&
+                    cloudEstimateFpfhWithThreads(&input, normal_radius, fpfh_radius, fpfh.data(), count, threads) == invalid_argument &&
+                    cloudComputeKeypointFeaturesWithThreads(&input, &serial_k, shot_radius, nullptr, count,
+                        nullptr, shot.data(), threads) == invalid_argument,
+                "Feature estimators must reject nonpositive thread counts");
+        }
     }
 
     void iss()
@@ -393,6 +534,257 @@ namespace
         require(aligned.size() == source.size() && fitness < 1e-6, "ICP fitness is too high");
         require(cloudAlignIcp(&source, &target, &aligned, 50, 0.001, 1e-6, nullptr, transform.data(), &fitness) == 0,
             "ICP should report nonconvergence when the correspondence cutoff excludes all points");
+    }
+
+    void prerejectiveRegistration()
+    {
+        Cloud source;
+        Cloud target;
+        Cloud partial;
+        // An asymmetric relief rotated 90 degrees about Z and translated (.20, -.13, .85).
+        for (int i = -16; i <= 16; ++i)
+            for (int j = -14; j <= 14; ++j)
+            {
+                const double x = .01 * (i + .2 + .04 * std::cos(i + j));
+                const double y = .01 * (j + .3 + .05 * std::sin(i - j));
+                const double z = 1 + .02 * std::sin(32 * x + 11 * y) + .013 * std::cos(47 * y - 9 * x)
+                    + .01 * std::sin(90 * x * y + 17 * x);
+                const double noise = .00015 * std::sin(2 * i + 3 * j);
+                source.emplace_back(x, y, z);
+                target.emplace_back(.20 - y, x - .13, .85 + z + noise);
+                if (i <= -12)
+                    partial.push_back(target.back());
+            }
+        std::reverse(target.begin(), target.end());
+
+        auto align = [](const Cloud& input, const Cloud& destination, Cloud& aligned,
+            std::array<float, 16>& transform, double& fitness)
+        {
+            return cloudAlignPrerejective(&input, &destination, &aligned, .030, .065, .020, 3000, 3, 3, .90f, .80f,
+                transform.data(), &fitness);
+        };
+        auto checkPose = [](const std::array<float, 16>& transform, double angle_tolerance, double translation_tolerance)
+        {
+            // The trace of R_expected^T * R determines the angular error of the row-major rotation.
+            const double angle_cosine = (transform[4] - transform[1] + transform[10] - 1.0) * .5;
+            require(angle_cosine > std::cos(angle_tolerance), "Unexpected source-to-target rotation");
+            require(std::hypot(transform[3] - .20, transform[7] + .13, transform[11] - .85) < translation_tolerance,
+                "Unexpected source-to-target translation");
+            require(near(transform[12], 0) && near(transform[13], 0) && near(transform[14], 0) &&
+                near(transform[15], 1), "Expected a homogeneous row-major transform");
+        };
+
+        Cloud aligned;
+        std::array<float, 16> coarse_transform{};
+        std::array<float, 16> refined_transform{};
+        double fitness = -1;
+        require(cloudAlignIcp(&source, &target, &aligned, 50, .022, 1e-6, nullptr,
+            refined_transform.data(), &fitness) == 0, "ICP without a guess should fail for this initial displacement");
+
+        const int coarse_status = align(source, target, aligned, coarse_transform, fitness);
+        require(coarse_status == 1, ("Prerejective registration did not converge, status " +
+            std::to_string(coarse_status)).c_str());
+        checkPose(coarse_transform, .08, .05);
+        require(aligned.size() == source.size() && fitness >= 0 && fitness < .0004, "Unexpected coarse alignment fitness");
+
+        require(cloudAlignIcp(&source, &target, &aligned, 50, .022, 1e-6, coarse_transform.data(),
+            refined_transform.data(), &fitness) == 1, "ICP did not converge with the coarse transform");
+        checkPose(refined_transform, .01, .002);
+        require(aligned.size() == source.size() && fitness >= 0 && fitness < 5e-7, "Unexpected refined alignment fitness");
+        require(std::equal(aligned.begin(), aligned.end(), target.rbegin(), [](const auto& actual, const auto& expected)
+        {
+            return (actual.getVector3fMap() - expected.getVector3fMap()).squaredNorm() < 4e-6f;
+        }), "The refined cloud does not match the source points in the target frame");
+
+        Cloud sentinel;
+        sentinel.emplace_back(8, -5, 12);
+        auto checkFailure = [&](const Cloud& input, const Cloud& destination, const char* message)
+        {
+            coarse_transform.fill(42);
+            fitness = -1;
+            require(align(input, destination, sentinel, coarse_transform, fitness) == 0, message);
+            const std::array<float, 16> identity = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+            require(coarse_transform == identity && std::isinf(fitness) && fitness > 0,
+                "Nonconvergence should return identity and positive infinite fitness");
+            require(sentinel.size() == 1 && sentinel[0].x == 8 && sentinel[0].y == -5 && sentinel[0].z == 12,
+                "Nonconvergence modified the destination cloud");
+        };
+
+        // The partial target retains only 5 of 33 source columns at the true pose.
+        checkFailure(source, partial, "Insufficient overlap must report nonconvergence");
+
+        // The congruent sparse clouds have no neighbors within the feature or normal radii.
+        Cloud sparse;
+        sparse.emplace_back(0, 0, 0);
+        sparse.emplace_back(1, 0, 0);
+        sparse.emplace_back(0, 2, 0);
+        sparse.emplace_back(0, 0, 3);
+        Cloud sparse_target;
+        for (const auto& point : sparse)
+            sparse_target.emplace_back(point.x + 3, point.y - 2, point.z + 1);
+        checkFailure(sparse, sparse_target, "Clouds without usable FPFH descriptors must report nonconvergence");
+
+        require(cloudAlignPrerejective(&source, &target, &sentinel, .030, .065, .020, 3000, 2, 3, .90f, .80f,
+            coarse_transform.data(), &fitness) == invalid_argument, "A two-point rigid pose sample must be rejected");
+    }
+
+    using PointNormalCloud = pcl::PointCloud<pcl::PointNormal>;
+    using RowMajorPose = Eigen::Matrix<float, 4, 4, Eigen::RowMajor>;
+
+    PointNormalCloud makeRegistrationCloud()
+    {
+        PointNormalCloud result;
+        for (const auto& point : makeVolume())
+        {
+            const float curvature = .010f + .002f * static_cast<float>(result.size() % 5);
+            result.emplace_back(point.x, point.y, point.z, 0, .6f, .8f, curvature);
+        }
+        return result;
+    }
+
+    RowMajorPose registrationPose(const Eigen::Vector3f& axis, float angle, const Eigen::Vector3f& translation)
+    {
+        RowMajorPose pose = RowMajorPose::Identity();
+        pose.topLeftCorner<3, 3>() = Eigen::AngleAxisf(angle, axis).toRotationMatrix();
+        pose.topRightCorner<3, 1>() = translation;
+        return pose;
+    }
+
+    PointNormalCloud transformRegistrationCloud(const PointNormalCloud& input, const RowMajorPose& pose)
+    {
+        PointNormalCloud result = input;
+        for (auto& point : result)
+        {
+            point.getVector3fMap() = (pose.topLeftCorner<3, 3>() * point.getVector3fMap() +
+                pose.topRightCorner<3, 1>()).eval();
+            point.getNormalVector3fMap() = (pose.topLeftCorner<3, 3>() * point.getNormalVector3fMap()).eval();
+        }
+        return result;
+    }
+
+    void checkRegistrationCloud(const PointNormalCloud& actual, const PointNormalCloud& expected)
+    {
+        require(actual.size() == expected.size() && std::equal(actual.begin(), actual.end(), expected.begin(),
+            [](const auto& point, const auto& reference)
+            {
+                return (point.getVector3fMap() - reference.getVector3fMap()).norm() < .001f &&
+                    (point.getNormalVector3fMap() - reference.getNormalVector3fMap()).norm() < .001f &&
+                    point.curvature == reference.curvature;
+            }), "Expected corresponding XYZ, rotated normals and preserved curvature");
+    }
+
+    void icpNonLinear()
+    {
+        const auto source = makeRegistrationCloud();
+        const auto expected_pose = registrationPose(Eigen::Vector3f::UnitZ(), .018f, { .036f, -.026f, .016f });
+        const auto expected_cloud = transformRegistrationCloud(source, expected_pose);
+        auto target = source;
+        // The decoy matches every original XYZ position and has distinct curvature.
+        for (auto& point : target)
+            point.curvature += .13f;
+        target += expected_cloud;
+
+        PointNormalCloud aligned;
+        RowMajorPose pose;
+        double fitness = -1;
+        require(cloudAlignIcpNonLinear(&source, &target, &aligned, 50, .11, 1e-9, 0, nullptr,
+            pose.data(), &fitness) == 1 && pose.isApprox(RowMajorPose::Identity(), .0003f),
+            "Zero curvature weight should match the spatially coincident decoy");
+        checkRegistrationCloud(aligned, source);
+
+        RowMajorPose guess = expected_pose;
+        guess(0, 3) -= .028f;
+        guess(1, 3) += .016f;
+        require(cloudAlignIcpNonLinear(&source, &target, &aligned, 50, .11, 1e-9, 2, guess.data(),
+            pose.data(), &fitness) == 1, "Weighted nonlinear ICP did not converge");
+        const float pose_error = (pose - expected_pose).cwiseAbs().maxCoeff();
+        const bool accurate_pose = pose_error < .0005f && fitness >= 0 && fitness < 1e-7;
+        if (!accurate_pose)
+            std::cerr << "Weighted ICP pose error " << pose_error << ", fitness " << fitness
+                      << "\nExpected pose\n" << expected_pose << "\nActual pose\n" << pose << '\n';
+        require(accurate_pose,
+            "Curvature weight should select the transformed copy and recover the source-to-target pose");
+        checkRegistrationCloud(aligned, expected_cloud);
+
+        PointNormalCloud sentinel;
+        sentinel.emplace_back(15, 16, 17);
+        pose.setConstant(42);
+        require(cloudAlignIcpNonLinear(&source, &target, &sentinel, 1, .11, 1e-9, 2, guess.data(),
+            pose.data(), &fitness) == 0 && pose.isIdentity() && std::isinf(fitness) && fitness > 0,
+            "An exhausted iteration budget should report an unusable displacement");
+        require(sentinel.size() == 1 && sentinel[0].x == 15 && sentinel[0].y == 16 && sentinel[0].z == 17,
+            "An exhausted iteration budget modified the caller's output");
+        require(cloudAlignIcpNonLinear(&source, &target, &sentinel, 50, .11, 1e-9, -1, nullptr,
+            pose.data(), &fitness) == invalid_argument, "Negative curvature weight should be rejected");
+        auto invalid_curvature = source;
+        invalid_curvature.front().curvature = std::numeric_limits<float>::quiet_NaN();
+        require(cloudAlignIcpNonLinear(&invalid_curvature, &target, &sentinel, 50, .11, 1e-9, 2, nullptr,
+            pose.data(), &fitness) == invalid_argument, "Weighted registration requires finite curvature");
+        require(sentinel.size() == 1 && sentinel[0].x == 15 && sentinel[0].y == 16 && sentinel[0].z == 17,
+            "Invalid nonlinear ICP modified the caller's output");
+        require(cloudAlignIcpNonLinear(&invalid_curvature, &target, &aligned, 50, .11, 1e-9, 0, nullptr,
+            pose.data(), &fitness) == 1 && pose.isIdentity() && std::isnan(aligned.front().curvature),
+            "Zero curvature weight should ignore unavailable curvature and preserve it in the output");
+    }
+
+    void incrementalRegistration()
+    {
+        const auto first = makeRegistrationCloud();
+        const auto pose1_to_first = registrationPose(Eigen::Vector3f::UnitZ(), .04f, { .055f, -.035f, .022f });
+        const auto pose2_to_1 = registrationPose(Eigen::Vector3f::UnitX(), .065f, { -.020f, .036f, .043f });
+        const RowMajorPose pose2_to_first = pose1_to_first * pose2_to_1;
+        require((pose2_to_first - pose2_to_1 * pose1_to_first).cwiseAbs().maxCoeff() > .002f,
+            "Fixture should distinguish the order of pose composition");
+
+        auto second = transformRegistrationCloud(first, pose1_to_first.inverse());
+        const auto third = transformRegistrationCloud(first, pose2_to_first.inverse());
+        const auto unrelated = transformRegistrationCloud(first,
+            registrationPose(Eigen::Vector3f::UnitX(), 0, { 8, 0, 0 }));
+        std::unique_ptr<pcl_csharp::IncrementalRegistrationState, decltype(&cloudDeleteIncrementalRegistration)>
+            state(cloudCreateIncrementalRegistration(), cloudDeleteIncrementalRegistration);
+        require(state != nullptr, "Could not create incremental registration state");
+
+        PointNormalCloud aligned;
+        RowMajorPose pose;
+        double fitness = -1;
+        auto add = [&](const PointNormalCloud& frame, PointNormalCloud& output, double distance,
+            const float* guess = nullptr)
+        {
+            return cloudRegisterIncrementalFrame(state.get(), &frame, &output, 50, distance, 1e-9, .3f,
+                guess, pose.data(), &fitness);
+        };
+        require(add(first, aligned, .125, pose1_to_first.data()) == 1 && pose.isIdentity() && fitness == 0,
+            "First frame must establish the origin at identity");
+        checkRegistrationCloud(aligned, first);
+        require(add(second, second, .125) == 1 && (pose - pose1_to_first).cwiseAbs().maxCoeff() < .0005f,
+            "Second frame must map current coordinates into the first frame");
+        checkRegistrationCloud(second, first);
+
+        const RowMajorPose saved_pose = pose;
+        second.clear();
+        PointNormalCloud sentinel;
+        sentinel.emplace_back(15, 16, 17);
+        require(add(unrelated, sentinel, .125) == 0 && (pose.array() == saved_pose.array()).all() &&
+            std::isinf(fitness) && fitness > 0, "Rejected frame changed the accumulated pose");
+        require(sentinel.size() == 1 && sentinel[0].x == 15 && sentinel[0].y == 16 && sentinel[0].z == 17,
+            "Rejected frame modified the caller's output");
+
+        RowMajorPose guess = pose2_to_1;
+        guess(0, 3) += .003f;
+        RowMajorPose direct_pose;
+        require(cloudAlignIcpNonLinear(&third, &first, &sentinel, 50, .012, 1e-9, .3f, guess.data(),
+            direct_pose.data(), &fitness) == 0 && direct_pose.isIdentity() && std::isinf(fitness) && fitness > 0,
+            "The relative guess must be unusable when targeting the first frame directly");
+        require(add(third, aligned, .012, guess.data()) == 1,
+            "Third frame should use the last accepted frame after a failed submission");
+        const float pose_error = (pose - pose2_to_first).cwiseAbs().maxCoeff();
+        const bool accurate_pose = pose_error < .0008f && fitness >= 0 && fitness < 3e-7;
+        if (!accurate_pose)
+            std::cerr << "Incremental pose error " << pose_error << ", fitness " << fitness
+                      << "\nExpected pose\n" << pose2_to_first << "\nActual pose\n" << pose << '\n';
+        require(accurate_pose,
+            "Expected current-to-first pose equal to previous-to-first times current-to-previous");
+        checkRegistrationCloud(aligned, first);
     }
 
     void gicp()
@@ -1527,6 +1919,7 @@ namespace
         { "extract_indices", extractIndices },
         { "plane_projection", planeProjection },
         { "features", features },
+        { "parallel_features", parallelFeatures },
         { "iss", iss },
         { "consensus", consensus },
         { "normal_consensus", normalConsensus },
@@ -1535,6 +1928,9 @@ namespace
         { "smoothing_normals", smoothingNormals },
         { "hulls", hulls },
         { "icp", icp },
+        { "icp_non_linear", icpNonLinear },
+        { "incremental_registration", incrementalRegistration },
+        { "prerejective_registration", prerejectiveRegistration },
         { "gicp", gicp },
         { "ndt", ndt },
         { "transform", transform },

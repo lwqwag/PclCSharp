@@ -16,6 +16,16 @@ namespace PclCSharp
             return cloud.PointCloudXYZPointer;
         }
 
+        internal static IntPtr GetPointer(PointCloudPointNormal cloud, string parameterName)
+        {
+            if (cloud == null)
+                throw new ArgumentNullException(parameterName);
+            IntPtr pointer = cloud.PointCloudPointNormalPointer;
+            if (pointer == IntPtr.Zero)
+                throw new ArgumentException("The point cloud has no native data.", parameterName);
+            return pointer;
+        }
+
         internal static void Positive(double value, string parameterName)
         {
             if (!(value > 0) || double.IsInfinity(value))

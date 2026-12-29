@@ -7,11 +7,11 @@
 | 版本信息 | `PclInfo.Version`、`PclInfo.Major` / `Minor` / `Revision`、`VersionNumber` | 读取编译进原生库的 PCL 版本（`PCL_VERSION_PRETTY` 等）。 |
 | 滤波 | `Filter.RemoveNonFinite`、`CropBox`、`RandomSample`、`ExtractIndices`、`ProjectOnPlane`；`Filter.VoxelDownSample` / `StatisticalOutlierRemoval` / `RadiusOutlierRemoval` / `PassThrough` / `CropBox` 的带字段重载；`Filter.BilateralFilter` | 写入调用方提供的点云；带字段重载支持 `XYZI`、`RGB`、`RGBA`、`PointNormal` 并保留字段；双边滤波仅支持 `XYZI`。 |
 | 条件滤波 | `PointCondition`、`Filter.ConditionalRemoval` | 用 `FieldComparison` 和 `ConditionAnd` / `ConditionOr` 组合条件；支持 `XYZ`、`XYZI`、`RGB`、`RGBA`、`PointNormal`。 |
-| 特征 | `Features.EstimateNormals`（含 `indices` 重载）、`EstimateNormalsIntegral`、`ComputeFpfh`、`ComputePfh`、`ComputeBoardReferenceFrames`、`ComputeShot352` | 法线/曲率（全量、索引子集、积分图）、FPFH（33）、PFH（125）、BOARD 参考系、SHOT（352）。 |
+| 特征 | `Features.EstimateNormals`（含 `indices` 重载）、`EstimateNormalsIntegral`、`ComputeFpfh`、`ComputePfh`、`ComputeBoardReferenceFrames`、`ComputeShot352` | 法线/曲率（全量、索引子集、积分图）、FPFH（33）、PFH（125）、BOARD 参考系、SHOT（352）。法线、FPFH 和 SHOT 支持[按调用选择 OpenMP](#并行特征估计)。 |
 | 关键点 | `Keypoints.DetectIss`、`Keypoints.UniformSampling` / `UniformSamplingIndices` | ISS 关键点，或 PCL UniformSampling 的采样点云/索引。 |
 | 识别 | `Recognition.MatchShot352`、`GeometricConsistencyGrouping`、`Hough3DGrouping`、`GlobalHypothesesVerification` | SHOT 匹配、对应关系分组、模型到场景的 4×4 变换与候选掩码。 |
 | ISM | `Histogram153`、`IsmModel`、`IsmVoteList`、`ImplicitShapeModel.Train` / `Classify` | PCL Implicit Shape Model 训练、模型持久化、投票与峰值查询。 |
-| 配准 | `Registration.IterativeClosestPoint`、`GeneralizedIterativeClosestPoint`、`NormalDistributionsTransform` | 写入配准后的源点云，返回收敛状态、适配分数和行优先的源到目标 4×4 矩阵。 |
+| 配准 | `Registration.IterativeClosestPoint`、`IterativeClosestPointNonLinear`、`GeneralizedIterativeClosestPoint`、`NormalDistributionsTransform`、`SampleConsensusPrerejective`、`PrerejectiveThenIcp`、`IncrementalRegistration` | 支持[无初值粗配准](#无初值粗配准与-icp-精配准)和[多帧增量配准](#多帧增量配准)。返回收敛状态、适配分数和行优先的 4×4 变换矩阵。 |
 | 分割 | `Segmentation.ExtractGroundIndices` | 使用渐进形态学滤波返回地面点的零基索引。 |
 | 模型拟合 | `SampleConsensus.FitModel`、`FitCircle`、`FitCone` | 使用 RANSAC 拟合平面、直线、球面、二维圆、三维圆，以及带法线约束的平面、圆柱和圆锥，返回系数和内点索引。 |
 | 曲面 | [Surface.MovingLeastSquares](#mls-平滑与法线估计)、`ConvexHull`、`ConcaveHull`、`Surface.FitBSplineSurface`、`Surface.FitTrimmedBSplineSurface`、`Surface.FitBSplineCurve2D` | MLS 平滑可同步输出法线和曲率。凸包和凹包返回指向输出顶点的多边形索引；B 样条接口输出网格或采样曲线。 |
@@ -141,6 +141,72 @@ if (match.Converged)
 ```
 
 半径、距离、分辨率和步长均使用点坐标的单位。法线估计在邻域无法定义法线时返回 `NaN`。FPFH 要求所有点都能估计出有限法线，且特征半径大于法线估计半径。GICP 的两组点云各自至少需要 4 个点，并满足 `correspondenceNeighbors` 的邻域数量。配准的初始矩阵与返回矩阵均按行优先排列，平移分量位于索引 3、7、11。
+
+## 并行特征估计
+
+法线的半径搜索、索引子集和 K 近邻估计均支持 `threadCount`。FPFH 的法线估计和直方图计算使用同一个线程数。SHOT 的全量及索引子集重载可并行计算描述子，BOARD 参考系仍串行计算，结果保留输入或索引的顺序。积分图法线仍使用现有算法。
+
+`threadCount: 1` 使用串行路径，现有重载默认使用 `1`。大于 `1` 时，上限取请求线程数、可用逻辑处理器数和待计算行数三者的最小值。每次调用单独指定线程数。`Features.IsOpenMpAvailable` 表示当前原生库是否包含 OpenMP 特征路径。编译时检测不到 OpenMP，或配置 `-DPCLCSHARP_ENABLE_OPENMP=OFF` 时，同一接口会自动退回串行。线程数须为正整数。
+
+```csharp
+using var normalCloud = Features.EstimateNormalCloud(cloud, radius: 0.03, threadCount: 4);
+float[] fpfh = Features.ComputeFpfh(cloud, normalRadius: 0.03, featureRadius: 0.06, threadCount: 4);
+float[] shot = Features.ComputeShot352(cloud, normalCloud, radius: 0.07, threadCount: 4);
+```
+
+从仓库根目录运行 `./tests/AlgorithmSmoke/run.ps1 -BenchmarkFeatures` 可复测 1 与 4 线程的结果。基准对同一固定点云预热后交替执行两种设置，各采样 5 次，报告耗时中位数和最大绝对数值偏差。耗时随点数、邻域和处理器而变化。[基准记录](Roadmap.md#p11--并行特征估计)
+
+## 无初值粗配准与 ICP 精配准
+
+给定两组有限坐标的 `PointCloudXYZ`，`Registration.SampleConsensusPrerejective` 计算 FPFH，通过特征候选和几何一致性寻找源到目标的位姿。粗配准以各自点云的质心作为法线朝向的参考点，使参考点随刚体变换移动。`PrerejectiveThenIcp` 把粗配准位姿作为原始源点云的 ICP 初值，返回可直接应用于原始源点云的最终矩阵。
+
+以下参数用于点间距约为 0.01 的点云。两阶段各有独立的最大对应距离，所有距离都使用点云坐标的单位。
+
+```csharp
+using var aligned = new PointCloudXYZ();
+RegistrationResult match = Registration.PrerejectiveThenIcp(source, target, aligned,
+    normalRadius: 0.03, featureRadius: 0.065,
+    maxCorrespondenceDistance: 0.02, icpMaxCorrespondenceDistance: 0.022,
+    maxIterations: 5000, numberOfSamples: 3, correspondenceRandomness: 5,
+    similarityThreshold: 0.9f, inlierFraction: 0.7f);
+if (match.Converged)
+    Io.savePcdFile("aligned.pcd", aligned.PointCloudXYZPointer, binaryMode: 1);
+```
+
+- `normalRadius` 和 `featureRadius` 应为每个点覆盖足够多的邻点，且 `featureRadius` 必须大于 `normalRadius`。源和目标点云的点数均需达到 `numberOfSamples`，目标点数还需达到 `correspondenceRandomness`。
+- `similarityThreshold` 取 `[0, 1)`，控制样本多边形的边长相似度。`inlierFraction` 取 `(0, 1]`，是粗配准中对应距离合格的源点数占源点总数的最低比例。
+- 无法获得有限 FPFH 特征、找不到满足内点比例的粗配准位姿，或组合调用中 ICP 未收敛时，两种入口均返回 `Converged == false`、单位矩阵和正无穷的 `FitnessScore`，调用方的 `output` 保留原内容。参数不合法时抛出异常。
+
+## 多帧增量配准
+
+对已有近似对齐且相互重叠的帧，`Registration.IterativeClosestPointNonLinear` 接收两组 `PointCloudPointNormal`，返回源到目标的位姿。`curvatureWeight` 控制最近邻搜索，距离平方为 `dx² + dy² + dz² + (curvatureWeight × Δcurvature)²`。`maxCorrespondenceDistance` 对应这个距离的上限，`FitnessScore` 是源点最近邻距离的平方均值。权重为 `0` 时，仅用 XYZ 搜索。非线性优化使用匹配点的 XYZ 坐标。若所有对应点的位移在浮点精度内一致，则直接用平均位移求纯平移。输出会旋转法线并保留曲率。此接口采用与 [PCL 多帧配准教程](https://pointclouds.org/documentation/tutorials/pairwise_incremental_registration.html)相同的曲率特征表示。
+
+两个接口均要求输入至少有 6 个点，且 XYZ 和法线分量有限。正权重时，加权后的曲率也必须有限。对应点不足，或用完迭代次数仍未满足收敛条件时，双帧调用返回 `Converged == false`、单位矩阵和正无穷分数，并保留 `output`。
+
+`IncrementalRegistration` 适合按采集顺序处理多帧。首帧的位姿是单位矩阵，分数为 `0`。之后，每次将当前帧配准到**最近一次成功的原始帧**。以列向量表示点，矩阵按下面的顺序相乘，数组仍按行优先存储。
+
+```text
+T(当前帧 → 首帧) = T(上一成功帧 → 首帧) × T(当前帧 → 上一成功帧)
+p(首帧) = T(当前帧 → 首帧) × p(当前帧)
+```
+
+如传入 `initialTransform`，它应从当前帧指向上一成功帧。适配分数反映当前帧与参考帧的匹配。`AddFrame` 返回未收敛时，`Transformation` 是沿用的上一成功帧位姿，分数为正无穷。失败帧不会覆盖输出、参考帧或累计位姿。下一次调用继续使用上一成功帧。
+
+下例按顺序读取 `xyzFrames` 中已大致对齐的 XYZ 帧，通过现有 K 近邻法线估计生成法线和曲率，再保存配准成功的帧。
+
+```csharp
+using var sequence = new IncrementalRegistration(maxCorrespondenceDistance: 0.06, curvatureWeight: 1);
+using var aligned = new PointCloudPointNormal();
+int acceptedFrameCount = 0;
+foreach (PointCloudXYZ xyz in xyzFrames)
+{
+    using var normals = Features.EstimateNormalCloudKSearch(xyz, k: 20);
+    using var frame = PointCloudPointNormal.FromXyzAndNormals(xyz, normals);
+    RegistrationResult pose = sequence.AddFrame(frame, aligned);
+    if (pose.Converged)
+        aligned.Save($"frame-{acceptedFrameCount++}.pcd");
+}
+```
 
 ## 带字段滤波
 

@@ -50,20 +50,28 @@ namespace PclCSharp
         public const int PfhBinCount = 125;
         public const int ShotBinCount = 352;
 
-        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-        private static extern int cloudEstimateNormals(IntPtr input, double radius, [Out] float[] output, int count);
+        /// <summary>Indicates whether the native library includes OpenMP feature estimators.</summary>
+        public static bool IsOpenMpAvailable => cloudFeaturesOpenMpAvailable() != 0;
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-        private static extern int cloudEstimateNormalsKSearch(IntPtr input, int k, IntPtr output);
+        private static extern int cloudFeaturesOpenMpAvailable();
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-        private static extern int cloudEstimateFpfh(IntPtr input, double normalRadius, double featureRadius,
-            [Out] float[] output, int count);
+        private static extern int cloudEstimateNormalsWithThreads(IntPtr input, double radius,
+            [Out] float[] output, int count, int threadCount);
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-        private static extern int cloudEstimateNormalsIndices(
+        private static extern int cloudEstimateNormalsKSearchWithThreads(IntPtr input, int k, IntPtr output,
+            int threadCount);
+
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+        private static extern int cloudEstimateFpfhWithThreads(IntPtr input, double normalRadius, double featureRadius,
+            [Out] float[] output, int count, int threadCount);
+
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+        private static extern int cloudEstimateNormalsIndicesWithThreads(
             IntPtr input, double radius, [In] int[] indices, int indexCount,
-            [Out] float[] output, int outputCount);
+            [Out] float[] output, int outputCount, int threadCount);
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
         private static extern int cloudComputePfh(
@@ -75,18 +83,24 @@ namespace PclCSharp
             int depthDependent, [Out] float[] output, int count);
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-        private static extern int cloudComputeKeypointFeatures(IntPtr input, IntPtr normals, double radius,
-            [In] int[] indices, int count, [Out] float[] frames, [Out] float[] descriptors);
+        private static extern int cloudComputeKeypointFeaturesWithThreads(IntPtr input, IntPtr normals, double radius,
+            [In] int[] indices, int count, [Out] float[] frames, [Out] float[] descriptors, int threadCount);
 
         /// <summary>Estimates a normal and curvature for each point, in input order.</summary>
         /// <remarks>PCL returns NaN components where a neighborhood cannot define a normal.</remarks>
         public static PointNormal[] EstimateNormals(PointCloudXYZ cloud, double radius)
+            => EstimateNormals(cloud, radius, 1);
+
+        /// <summary>Estimates a normal and curvature for each point, in input order.</summary>
+        /// <remarks>Use one thread for serial estimation. Builds without OpenMP always use serial estimation.</remarks>
+        public static PointNormal[] EstimateNormals(PointCloudXYZ cloud, double radius, int threadCount)
         {
+            ValidateThreadCount(threadCount);
             CloudAlgorithmInterop.Positive(radius, nameof(radius));
             var input = CloudAlgorithmInterop.GetPointer(cloud, nameof(cloud));
             var count = cloud.Size;
             var values = new float[checked(count * 4)];
-            var status = cloudEstimateNormals(input, radius, values, count);
+            var status = cloudEstimateNormalsWithThreads(input, radius, values, count, threadCount);
             GC.KeepAlive(cloud);
             CloudAlgorithmInterop.CheckStatus(status, nameof(EstimateNormals));
 
@@ -95,20 +109,29 @@ namespace PclCSharp
 
         /// <summary>Estimates normals and curvature using k nearest neighbors, including the query point.</summary>
         public static PointNormal[] EstimateNormalsKSearch(PointCloudXYZ cloud, int k)
+            => EstimateNormalsKSearch(cloud, k, 1);
+
+        /// <summary>Estimates normals and curvature using k nearest neighbors with the requested number of threads.</summary>
+        public static PointNormal[] EstimateNormalsKSearch(PointCloudXYZ cloud, int k, int threadCount)
         {
-            using (var normals = EstimateNormalCloudKSearch(cloud, k))
+            using (var normals = EstimateNormalCloudKSearch(cloud, k, threadCount))
                 return normals.ToPointNormals();
         }
 
         /// <summary>Estimates a normal cloud in input order. Requires 3 to Size neighbors.</summary>
         public static PointCloudNormal EstimateNormalCloudKSearch(PointCloudXYZ cloud, int k)
+            => EstimateNormalCloudKSearch(cloud, k, 1);
+
+        /// <summary>Estimates a normal cloud in input order using k nearest neighbors and the requested number of threads.</summary>
+        public static PointCloudNormal EstimateNormalCloudKSearch(PointCloudXYZ cloud, int k, int threadCount)
         {
+            ValidateThreadCount(threadCount);
             var input = CloudAlgorithmInterop.GetPointer(cloud, nameof(cloud));
             if (k < 3 || k > cloud.Size) throw new ArgumentOutOfRangeException(nameof(k));
             var result = new PointCloudNormal();
             try
             {
-                int status = cloudEstimateNormalsKSearch(input, k, result.PointCloudNormalPointer);
+                int status = cloudEstimateNormalsKSearchWithThreads(input, k, result.PointCloudNormalPointer, threadCount);
                 GC.KeepAlive(cloud);
                 CloudAlgorithmInterop.CheckStatus(status, nameof(EstimateNormalCloudKSearch));
                 return result;
@@ -122,7 +145,12 @@ namespace PclCSharp
 
         /// <summary>Estimates normals only for the given zero-based point indices, in the same order.</summary>
         public static PointNormal[] EstimateNormals(PointCloudXYZ cloud, double radius, int[] indices)
+            => EstimateNormals(cloud, radius, indices, 1);
+
+        /// <summary>Estimates normals for the given indices in order with the requested number of threads.</summary>
+        public static PointNormal[] EstimateNormals(PointCloudXYZ cloud, double radius, int[] indices, int threadCount)
         {
+            ValidateThreadCount(threadCount);
             CloudAlgorithmInterop.Positive(radius, nameof(radius));
             if (indices == null) throw new ArgumentNullException(nameof(indices));
             if (indices.Length == 0) return Array.Empty<PointNormal>();
@@ -136,8 +164,8 @@ namespace PclCSharp
             }
 
             var values = new float[checked(indices.Length * 4)];
-            var status = cloudEstimateNormalsIndices(
-                input, radius, indices, indices.Length, values, values.Length);
+            var status = cloudEstimateNormalsIndicesWithThreads(
+                input, radius, indices, indices.Length, values, values.Length, threadCount);
             GC.KeepAlive(cloud);
             CloudAlgorithmInterop.CheckStatus(status, nameof(EstimateNormals));
             return ToPointNormals(values, indices.Length);
@@ -201,41 +229,56 @@ namespace PclCSharp
 
         /// <summary>Computes BOARD reference frames for the full cloud.</summary>
         public static ReferenceFrame[] ComputeBoardReferenceFrames(PointCloudXYZ cloud, PointCloudNormal normals, double radius)
-            => ComputeLocalFeatures(cloud, normals, radius, null, true, false, out _);
+            => ComputeLocalFeatures(cloud, normals, radius, null, 1, true, false, out _);
 
         /// <summary>Computes BOARD in index order with the full cloud as search surface.</summary>
         public static ReferenceFrame[] ComputeBoardReferenceFrames(
             PointCloudXYZ cloud, PointCloudNormal normals, double radius, int[] indices)
             => ComputeLocalFeatures(cloud, normals, radius, indices ?? throw new ArgumentNullException(nameof(indices)),
-                true, false, out _);
+                1, true, false, out _);
 
         /// <summary>Computes a 352-bin SHOT descriptor per point using BOARD reference frames.</summary>
         public static float[] ComputeShot352(PointCloudXYZ cloud, PointCloudNormal normals, double radius)
+            => ComputeShot352(cloud, normals, radius, 1);
+
+        /// <summary>Computes SHOT descriptors with the requested number of threads. BOARD frames are estimated in serial.</summary>
+        public static float[] ComputeShot352(PointCloudXYZ cloud, PointCloudNormal normals, double radius, int threadCount)
         {
-            ComputeLocalFeatures(cloud, normals, radius, null, false, true, out var descriptors);
+            ComputeLocalFeatures(cloud, normals, radius, null, threadCount, false, true, out var descriptors);
             return descriptors;
         }
 
         /// <summary>Computes SHOT rows in index order with the full cloud as search surface.</summary>
         public static float[] ComputeShot352(PointCloudXYZ cloud, PointCloudNormal normals, double radius, int[] indices)
+            => ComputeShot352(cloud, normals, radius, indices, 1);
+
+        /// <summary>Computes SHOT rows in index order with the requested number of threads.</summary>
+        public static float[] ComputeShot352(PointCloudXYZ cloud, PointCloudNormal normals, double radius,
+            int[] indices, int threadCount)
         {
             ComputeLocalFeatures(cloud, normals, radius, indices ?? throw new ArgumentNullException(nameof(indices)),
-                false, true, out var descriptors);
+                threadCount, false, true, out var descriptors);
             return descriptors;
         }
 
         /// <summary>Returns SHOT descriptors and the BOARD frames used for them, in index order.</summary>
         public static float[] ComputeShot352(PointCloudXYZ cloud, PointCloudNormal normals, double radius,
             int[] indices, out ReferenceFrame[] frames)
+            => ComputeShot352(cloud, normals, radius, indices, out frames, 1);
+
+        /// <summary>Returns SHOT descriptors with the requested number of threads and their serially estimated BOARD frames.</summary>
+        public static float[] ComputeShot352(PointCloudXYZ cloud, PointCloudNormal normals, double radius,
+            int[] indices, out ReferenceFrame[] frames, int threadCount)
         {
             frames = ComputeLocalFeatures(cloud, normals, radius, indices ?? throw new ArgumentNullException(nameof(indices)),
-                true, true, out var descriptors);
+                threadCount, true, true, out var descriptors);
             return descriptors;
         }
 
         private static ReferenceFrame[] ComputeLocalFeatures(PointCloudXYZ cloud, PointCloudNormal normals,
-            double radius, int[] indices, bool returnFrames, bool returnShot, out float[] descriptors)
+            double radius, int[] indices, int threadCount, bool returnFrames, bool returnShot, out float[] descriptors)
         {
+            ValidateThreadCount(threadCount);
             var input = CloudAlgorithmInterop.GetPointer(cloud, nameof(cloud));
             if (normals == null) throw new ArgumentNullException(nameof(normals));
             CloudAlgorithmInterop.Positive(radius, nameof(radius));
@@ -249,8 +292,8 @@ namespace PclCSharp
             descriptors = returnShot ? new float[checked(count * ShotBinCount)] : null;
             if (count == 0) return Array.Empty<ReferenceFrame>();
             var values = returnFrames ? new float[checked(count * 9)] : null;
-            int status = cloudComputeKeypointFeatures(input, normals.PointCloudNormalPointer, radius, indices,
-                count, values, descriptors);
+            int status = cloudComputeKeypointFeaturesWithThreads(input, normals.PointCloudNormalPointer, radius, indices,
+                count, values, descriptors, threadCount);
             GC.KeepAlive(cloud);
             GC.KeepAlive(normals);
             CloudAlgorithmInterop.CheckStatus(status, returnShot ? nameof(ComputeShot352) : nameof(ComputeBoardReferenceFrames));
@@ -282,14 +325,20 @@ namespace PclCSharp
 
         /// <summary>Estimates normals and returns them as a normal cloud.</summary>
         public static PointCloudNormal EstimateNormalCloud(PointCloudXYZ cloud, double radius)
-        {
-            return EstimateNormals(cloud, radius).ToPointCloudNormal();
-        }
+            => EstimateNormalCloud(cloud, radius, 1);
+
+        /// <summary>Estimates a normal cloud with the requested number of threads.</summary>
+        public static PointCloudNormal EstimateNormalCloud(PointCloudXYZ cloud, double radius, int threadCount)
+            => EstimateNormals(cloud, radius, threadCount).ToPointCloudNormal();
 
         /// <summary>Estimates normals and returns them combined with the source positions.</summary>
         public static PointCloudPointNormal EstimatePointNormalCloud(PointCloudXYZ cloud, double radius)
+            => EstimatePointNormalCloud(cloud, radius, 1);
+
+        /// <summary>Estimates normals with the requested number of threads and combines them with the source positions.</summary>
+        public static PointCloudPointNormal EstimatePointNormalCloud(PointCloudXYZ cloud, double radius, int threadCount)
         {
-            using (var normals = EstimateNormalCloud(cloud, radius))
+            using (var normals = EstimateNormalCloud(cloud, radius, threadCount))
             {
                 return PointCloudPointNormal.FromXyzAndNormals(cloud, normals);
             }
@@ -298,7 +347,12 @@ namespace PclCSharp
         /// <summary>Computes 33 FPFH bins per point, packed consecutively in input order.</summary>
         /// <remarks>Use a normal radius that produces finite normals at every point.</remarks>
         public static float[] ComputeFpfh(PointCloudXYZ cloud, double normalRadius, double featureRadius)
+            => ComputeFpfh(cloud, normalRadius, featureRadius, 1);
+
+        /// <summary>Computes normals and 33 FPFH bins per point with the requested number of threads.</summary>
+        public static float[] ComputeFpfh(PointCloudXYZ cloud, double normalRadius, double featureRadius, int threadCount)
         {
+            ValidateThreadCount(threadCount);
             CloudAlgorithmInterop.Positive(normalRadius, nameof(normalRadius));
             CloudAlgorithmInterop.Positive(featureRadius, nameof(featureRadius));
             if (featureRadius <= normalRadius)
@@ -307,10 +361,16 @@ namespace PclCSharp
             var input = CloudAlgorithmInterop.GetPointer(cloud, nameof(cloud));
             var count = cloud.Size;
             var descriptors = new float[checked(count * FpfhBinCount)];
-            var status = cloudEstimateFpfh(input, normalRadius, featureRadius, descriptors, count);
+            var status = cloudEstimateFpfhWithThreads(input, normalRadius, featureRadius, descriptors, count, threadCount);
             GC.KeepAlive(cloud);
             CloudAlgorithmInterop.CheckStatus(status, nameof(ComputeFpfh));
             return descriptors;
+        }
+
+        private static void ValidateThreadCount(int threadCount)
+        {
+            if (threadCount < 1)
+                throw new ArgumentOutOfRangeException(nameof(threadCount));
         }
     }
 }

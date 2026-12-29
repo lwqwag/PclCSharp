@@ -13,6 +13,7 @@ namespace pcl_csharp
 {
     using Cloud = pcl::PointCloud<pcl::PointXYZ>;
     struct HullFaces;
+    struct IncrementalRegistrationState;
 
     constexpr int invalid_argument = -1;
     constexpr int algorithm_failed = -2;
@@ -56,6 +57,19 @@ PCL_CSHARP_EXPORT int __stdcall hough3DGrouping(
 PCL_CSHARP_EXPORT int __stdcall cloudComputeKeypointFeatures(
     const pcl_csharp::Cloud* input, const void* normals, double radius, const int* indices, int count,
     float* frames, float* descriptors);
+// A thread count of 1, or a build without OpenMP feature support, uses the serial estimator.
+PCL_CSHARP_EXPORT int __stdcall cloudFeaturesOpenMpAvailable();
+PCL_CSHARP_EXPORT int __stdcall cloudEstimateNormalsWithThreads(const pcl_csharp::Cloud* input, double radius,
+    float* output, int count, int thread_count);
+PCL_CSHARP_EXPORT int __stdcall cloudEstimateNormalsKSearchWithThreads(const pcl_csharp::Cloud* input, int k,
+    pcl::PointCloud<pcl::Normal>* output, int thread_count);
+PCL_CSHARP_EXPORT int __stdcall cloudEstimateNormalsIndicesWithThreads(const pcl_csharp::Cloud* input, double radius,
+    const int* indices, int index_count, float* output, int output_count, int thread_count);
+PCL_CSHARP_EXPORT int __stdcall cloudEstimateFpfhWithThreads(const pcl_csharp::Cloud* input, double normal_radius,
+    double feature_radius, float* output, int count, int thread_count);
+PCL_CSHARP_EXPORT int __stdcall cloudComputeKeypointFeaturesWithThreads(const pcl_csharp::Cloud* input,
+    const void* normals, double radius, const int* indices, int count, float* frames, float* descriptors,
+    int thread_count);
 PCL_CSHARP_EXPORT int __stdcall cloudMatchShot352(
     const float* model, int model_count, const float* scene, int scene_count, double max_squared_distance,
     int* model_rows, int* scene_rows, float* distances);
@@ -154,12 +168,30 @@ PCL_CSHARP_EXPORT int __stdcall cloudDetectIssKeypoints(const pcl_csharp::Cloud*
 PCL_CSHARP_EXPORT int __stdcall cloudAlignIcp(const pcl_csharp::Cloud* source, const pcl_csharp::Cloud* target,
     pcl_csharp::Cloud* output, int iterations, double max_distance, double transformation_epsilon,
     const float* initial_transform, float* transform, double* fitness);
+// The matrix maps source to target. A return value of 0 leaves output unchanged and returns identity and infinity.
+PCL_CSHARP_EXPORT int __stdcall cloudAlignIcpNonLinear(const pcl::PointCloud<pcl::PointNormal>* source,
+    const pcl::PointCloud<pcl::PointNormal>* target, pcl::PointCloud<pcl::PointNormal>* output,
+    int iterations, double max_distance, double transformation_epsilon, float curvature_weight,
+    const float* initial_transform, float* transform, double* fitness);
+PCL_CSHARP_EXPORT pcl_csharp::IncrementalRegistrationState* __stdcall cloudCreateIncrementalRegistration();
+PCL_CSHARP_EXPORT void __stdcall cloudDeleteIncrementalRegistration(pcl_csharp::IncrementalRegistrationState* state);
+// The guess maps the new frame to the last accepted frame. The returned matrix maps to the first frame.
+// A return value of 0 leaves output, target frame and cumulative pose unchanged and returns that pose and infinity.
+PCL_CSHARP_EXPORT int __stdcall cloudRegisterIncrementalFrame(pcl_csharp::IncrementalRegistrationState* state,
+    const pcl::PointCloud<pcl::PointNormal>* frame, pcl::PointCloud<pcl::PointNormal>* output,
+    int iterations, double max_distance, double transformation_epsilon, float curvature_weight,
+    const float* initial_transform, float* transform_to_first, double* fitness);
 PCL_CSHARP_EXPORT int __stdcall cloudAlignGicp(const pcl_csharp::Cloud* source, const pcl_csharp::Cloud* target,
     pcl_csharp::Cloud* output, int iterations, double max_distance, double transformation_epsilon,
     int correspondence_neighbors, const float* initial_transform, float* transform, double* fitness);
 PCL_CSHARP_EXPORT int __stdcall cloudAlignNdt(const pcl_csharp::Cloud* source, const pcl_csharp::Cloud* target,
     pcl_csharp::Cloud* output, int iterations, float resolution, double step_size, double transformation_epsilon,
     const float* initial_transform, float* transform, double* fitness);
+// Returns 1 on convergence. On return value 0, output is untouched, transform is identity and fitness is infinity.
+PCL_CSHARP_EXPORT int __stdcall cloudAlignPrerejective(const pcl_csharp::Cloud* source,
+    const pcl_csharp::Cloud* target, pcl_csharp::Cloud* output, double normal_radius, double feature_radius,
+    double max_distance, int iterations, int number_of_samples, int correspondence_randomness,
+    float similarity_threshold, float inlier_fraction, float* transform, double* fitness);
 
 PCL_CSHARP_EXPORT int __stdcall cloudFitConsensusModel(const pcl_csharp::Cloud* input, int model,
     double distance_threshold, int max_iterations, float* coefficients, int coefficient_count,

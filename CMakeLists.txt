@@ -39,6 +39,7 @@ if(NOT DEFINED PCL_DIR AND DEFINED PCL_ROOT)
 endif()
 
 option(PCLCSHARP_ENABLE_VISUALIZATION "Build the PCL visualization wrapper" ON)
+option(PCLCSHARP_ENABLE_OPENMP "Enable opt-in OpenMP feature estimation when available" ON)
 set(PCLCSHARP_PCL_COMPONENTS
     common io filters kdtree search segmentation sample_consensus
     surface features keypoints registration)

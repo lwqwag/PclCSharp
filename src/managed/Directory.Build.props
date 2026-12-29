@@ -9,7 +9,7 @@
 
     <!-- NuGet package metadata shared by the managed projects.
          Release builds pass -p:Version=<tag without the leading v>. -->
-    <Version>0.1.0</Version>
+    <Version>1.15.1-beta.14</Version>
     <Authors>booksuper, lwqwag</Authors>
     <RepositoryUrl>https://github.com/lwqwag/PclCSharp</RepositoryUrl>
     <RepositoryType>git</RepositoryType>

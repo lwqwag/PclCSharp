@@ -1,4 +1,5 @@
 #include "cloud_algorithms.h"
+#include "cloud_features.h"
 
 #include <pcl/features/board.h>
 #include <pcl/features/fpfh.h>
@@ -10,27 +11,111 @@
 #include <pcl/keypoints/iss_3d.h>
 #include <pcl/search/kdtree.h>
 
+#ifdef PCLCSHARP_HAS_OPENMP_FEATURES
+#include <omp.h>
+#include <set>
+#include "fpfh_omp_local.hpp"
+#include "normal_3d_omp_local.hpp"
+#include "shot_omp_local.hpp"
+#endif
+
 using namespace pcl_csharp;
 
 namespace
 {
     using NormalCloud = pcl::PointCloud<pcl::Normal>;
+    using NormalEstimator = pcl::NormalEstimation<pcl::PointXYZ, pcl::Normal>;
+    using FpfhEstimator = pcl::FPFHEstimation<pcl::PointXYZ, pcl::Normal, pcl::FPFHSignature33>;
+    using ShotEstimator = pcl::SHOTEstimation<pcl::PointXYZ, pcl::Normal, pcl::SHOT352, pcl::ReferenceFrame>;
+#ifdef PCLCSHARP_HAS_OPENMP_FEATURES
+    using NormalEstimatorOmp = pcl::NormalEstimationOMP<pcl::PointXYZ, pcl::Normal>;
+    using FpfhEstimatorOmp = pcl::FPFHEstimationOMP<pcl::PointXYZ, pcl::Normal, pcl::FPFHSignature33>;
+    using ShotEstimatorOmp = pcl::SHOTEstimationOMP<pcl::PointXYZ, pcl::Normal, pcl::SHOT352, pcl::ReferenceFrame>;
+#else
+    using NormalEstimatorOmp = NormalEstimator;
+    using FpfhEstimatorOmp = FpfhEstimator;
+    using ShotEstimatorOmp = ShotEstimator;
+#endif
 
-    NormalCloud::Ptr computeNormals(const Cloud::ConstPtr& input, double radius)
+    template <typename Serial, typename Parallel, typename Compute>
+    void computeFeature(int thread_count, std::size_t rows, Compute compute)
+    {
+#ifdef PCLCSHARP_HAS_OPENMP_FEATURES
+        if (thread_count > 1 && rows > 1)
+        {
+            const auto workers = (std::min)({static_cast<std::size_t>(thread_count), rows,
+                static_cast<std::size_t>(omp_get_num_procs())});
+            if (workers > 1)
+            {
+                Parallel estimator(static_cast<unsigned int>(workers));
+                compute(estimator);
+                return;
+            }
+        }
+#endif
+        Serial estimator;
+        compute(estimator);
+    }
+
+    NormalCloud::Ptr computeNormals(const Cloud::ConstPtr& input, int thread_count, double radius,
+        int k = 0, const pcl::IndicesPtr& indices = {}, const Eigen::Vector3f* viewpoint = nullptr)
     {
         NormalCloud::Ptr normals(new NormalCloud);
-        pcl::NormalEstimation<pcl::PointXYZ, pcl::Normal> estimator;
-        estimator.setInputCloud(input);
-        estimator.setRadiusSearch(radius);
-        estimator.compute(*normals);
+        computeFeature<NormalEstimator, NormalEstimatorOmp>(thread_count, indices ? indices->size() : input->size(),
+            [&](NormalEstimator& estimator)
+            {
+                estimator.setInputCloud(input);
+                if (viewpoint)
+                    estimator.setViewPoint(viewpoint->x(), viewpoint->y(), viewpoint->z());
+                if (indices)
+                    estimator.setIndices(indices);
+                if (k > 0)
+                    estimator.setKSearch(k);
+                else
+                    estimator.setRadiusSearch(radius);
+                estimator.compute(*normals);
+            });
         return normals;
     }
+}
+
+int pcl_csharp::computeFpfh(const Cloud::ConstPtr& input, double normal_radius, double feature_radius,
+    FpfhCloud& descriptors, const Eigen::Vector3f* viewpoint, int thread_count)
+{
+    const auto normals = computeNormals(input, thread_count, normal_radius, 0, {}, viewpoint);
+    if (normals->size() != input->size() || !std::all_of(normals->begin(), normals->end(),
+        [](const pcl::Normal& normal) { return pcl::isFinite(normal); }))
+        return invalid_argument;
+
+    computeFeature<FpfhEstimator, FpfhEstimatorOmp>(thread_count, input->size(), [&](FpfhEstimator& estimator)
+    {
+        estimator.setInputCloud(input);
+        estimator.setInputNormals(normals);
+        estimator.setRadiusSearch(feature_radius);
+        estimator.compute(descriptors);
+    });
+    return descriptors.size() == input->size() ? 0 : algorithm_failed;
+}
+
+PCL_CSHARP_EXPORT int __stdcall cloudFeaturesOpenMpAvailable()
+{
+#ifdef PCLCSHARP_HAS_OPENMP_FEATURES
+    return 1;
+#else
+    return 0;
+#endif
 }
 
 PCL_CSHARP_EXPORT int __stdcall cloudEstimateNormals(
     const Cloud* input, double radius, float* output, int count)
 {
-    if (!input || count < 0 || input->size() != static_cast<std::size_t>(count) ||
+    return cloudEstimateNormalsWithThreads(input, radius, output, count, 1);
+}
+
+PCL_CSHARP_EXPORT int __stdcall cloudEstimateNormalsWithThreads(
+    const Cloud* input, double radius, float* output, int count, int thread_count)
+{
+    if (!input || thread_count < 1 || count < 0 || input->size() != static_cast<std::size_t>(count) ||
         (count != 0 && !output) || !hasFinitePoints(*input))
         return invalid_argument;
     if (count == 0)
@@ -38,7 +123,7 @@ PCL_CSHARP_EXPORT int __stdcall cloudEstimateNormals(
 
     try
     {
-        const auto normals = computeNormals(view(input), radius);
+        const auto normals = computeNormals(view(input), thread_count, radius);
         if (normals->size() != input->size())
             return algorithm_failed;
 
@@ -60,17 +145,20 @@ PCL_CSHARP_EXPORT int __stdcall cloudEstimateNormals(
 PCL_CSHARP_EXPORT int __stdcall cloudEstimateNormalsKSearch(
     const Cloud* input, int k, NormalCloud* output)
 {
-    if (!input || !output || k < 3 || static_cast<std::size_t>(k) > input->size() || !hasFinitePoints(*input))
+    return cloudEstimateNormalsKSearchWithThreads(input, k, output, 1);
+}
+
+PCL_CSHARP_EXPORT int __stdcall cloudEstimateNormalsKSearchWithThreads(
+    const Cloud* input, int k, NormalCloud* output, int thread_count)
+{
+    if (!input || !output || thread_count < 1 || k < 3 || static_cast<std::size_t>(k) > input->size() ||
+        !hasFinitePoints(*input))
         return invalid_argument;
     try
     {
-        pcl::NormalEstimation<pcl::PointXYZ, pcl::Normal> estimator;
-        estimator.setInputCloud(view(input));
-        estimator.setKSearch(k);
-        NormalCloud result;
-        estimator.compute(result);
-        if (result.size() != input->size()) return algorithm_failed;
-        *output = std::move(result);
+        const auto result = computeNormals(view(input), thread_count, 0, k);
+        if (result->size() != input->size()) return algorithm_failed;
+        *output = std::move(*result);
         return 0;
     }
     catch (...) { return algorithm_failed; }
@@ -79,7 +167,13 @@ PCL_CSHARP_EXPORT int __stdcall cloudEstimateNormalsKSearch(
 PCL_CSHARP_EXPORT int __stdcall cloudEstimateFpfh(
     const Cloud* input, double normal_radius, double feature_radius, float* output, int count)
 {
-    if (!input || count < 0 || input->size() != static_cast<std::size_t>(count) ||
+    return cloudEstimateFpfhWithThreads(input, normal_radius, feature_radius, output, count, 1);
+}
+
+PCL_CSHARP_EXPORT int __stdcall cloudEstimateFpfhWithThreads(
+    const Cloud* input, double normal_radius, double feature_radius, float* output, int count, int thread_count)
+{
+    if (!input || thread_count < 1 || count < 0 || input->size() != static_cast<std::size_t>(count) ||
         (count != 0 && !output) || !hasFinitePoints(*input))
         return invalid_argument;
     if (count == 0)
@@ -87,21 +181,10 @@ PCL_CSHARP_EXPORT int __stdcall cloudEstimateFpfh(
 
     try
     {
-        const auto source = view(input);
-        const auto normals = computeNormals(source, normal_radius);
-        if (normals->size() != source->size() || !std::all_of(normals->begin(), normals->end(),
-            [](const pcl::Normal& normal) { return pcl::isFinite(normal); }))
-            return invalid_argument;
-
-        pcl::FPFHEstimation<pcl::PointXYZ, pcl::Normal, pcl::FPFHSignature33> estimator;
-        estimator.setInputCloud(source);
-        estimator.setInputNormals(normals);
-        estimator.setRadiusSearch(feature_radius);
-
-        pcl::PointCloud<pcl::FPFHSignature33> descriptors;
-        estimator.compute(descriptors);
-        if (descriptors.size() != source->size())
-            return algorithm_failed;
+        FpfhCloud descriptors;
+        const int status = computeFpfh(view(input), normal_radius, feature_radius, descriptors, nullptr, thread_count);
+        if (status < 0)
+            return status;
 
         for (const auto& descriptor : descriptors)
             output = std::copy_n(descriptor.histogram, 33, output);
@@ -143,8 +226,15 @@ PCL_CSHARP_EXPORT int __stdcall cloudEstimateNormalsIndices(
     const Cloud* input, double radius, const int* indices, int index_count,
     float* output, int output_count)
 {
-    if (!input || radius <= 0.0 || index_count < 0 ||
-        output_count != index_count * 4 ||
+    return cloudEstimateNormalsIndicesWithThreads(input, radius, indices, index_count, output, output_count, 1);
+}
+
+PCL_CSHARP_EXPORT int __stdcall cloudEstimateNormalsIndicesWithThreads(
+    const Cloud* input, double radius, const int* indices, int index_count,
+    float* output, int output_count, int thread_count)
+{
+    if (!input || thread_count < 1 || radius <= 0.0 || index_count < 0 || output_count < 0 ||
+        static_cast<std::size_t>(output_count) != static_cast<std::size_t>(index_count) * 4 ||
         (index_count > 0 && (!indices || !output)) ||
         !hasFinitePoints(*input))
         return invalid_argument;
@@ -159,20 +249,12 @@ PCL_CSHARP_EXPORT int __stdcall cloudEstimateNormalsIndices(
 
     try
     {
-        pcl::PointIndices::Ptr subset(new pcl::PointIndices);
-        subset->indices.assign(indices, indices + index_count);
-
-        pcl::NormalEstimation<pcl::PointXYZ, pcl::Normal> estimator;
-        estimator.setInputCloud(view(input));
-        estimator.setRadiusSearch(radius);
-        estimator.setIndices(subset);
-
-        NormalCloud normals;
-        estimator.compute(normals);
-        if (normals.size() != static_cast<std::size_t>(index_count))
+        const auto subset = std::make_shared<pcl::Indices>(indices, indices + index_count);
+        const auto normals = computeNormals(view(input), thread_count, radius, 0, subset);
+        if (normals->size() != static_cast<std::size_t>(index_count))
             return algorithm_failed;
 
-        for (const auto& normal : normals)
+        for (const auto& normal : *normals)
         {
             *output++ = normal.normal_x;
             *output++ = normal.normal_y;
@@ -280,8 +362,15 @@ PCL_CSHARP_EXPORT int __stdcall cloudComputeKeypointFeatures(
     const Cloud* input, const void* normals_pointer, double radius, const int* indices, int count,
     float* frames, float* descriptors)
 {
+    return cloudComputeKeypointFeaturesWithThreads(input, normals_pointer, radius, indices, count, frames, descriptors, 1);
+}
+
+PCL_CSHARP_EXPORT int __stdcall cloudComputeKeypointFeaturesWithThreads(
+    const Cloud* input, const void* normals_pointer, double radius, const int* indices, int count,
+    float* frames, float* descriptors, int thread_count)
+{
     const auto* normals = static_cast<const NormalCloud*>(normals_pointer);
-    if (!input || !normals || !(radius > 0) || !std::isfinite(radius) || count < 0 ||
+    if (!input || !normals || thread_count < 1 || !(radius > 0) || !std::isfinite(radius) || count < 0 ||
         (!indices && input->size() != static_cast<std::size_t>(count)) ||
         normals->size() != input->size() || (count && !frames && !descriptors) || !hasFinitePoints(*input))
         return invalid_argument;
@@ -314,15 +403,17 @@ PCL_CSHARP_EXPORT int __stdcall cloudComputeKeypointFeatures(
             for (const auto& frame : *axes) frames = std::copy_n(frame.rf, 9, frames);
         if (!descriptors) return 0;
 
-        pcl::SHOTEstimation<pcl::PointXYZ, pcl::Normal, pcl::SHOT352, pcl::ReferenceFrame> shot;
-        shot.setInputCloud(source);
-        shot.setInputNormals(normalView);
-        if (indices) shot.setIndices(selected);
-        shot.setInputReferenceFrames(axes);
-        shot.setRadiusSearch(radius);
-        shot.setLRFRadius(radius);
         pcl::PointCloud<pcl::SHOT352> result;
-        shot.compute(result);
+        computeFeature<ShotEstimator, ShotEstimatorOmp>(thread_count, axes->size(), [&](ShotEstimator& shot)
+        {
+            shot.setInputCloud(source);
+            shot.setInputNormals(normalView);
+            if (indices) shot.setIndices(selected);
+            shot.setInputReferenceFrames(axes);
+            shot.setRadiusSearch(radius);
+            shot.setLRFRadius(radius);
+            shot.compute(result);
+        });
         if (result.size() != axes->size()) return algorithm_failed;
         for (const auto& descriptor : result)
             descriptors = std::copy_n(descriptor.descriptor, 352, descriptors);

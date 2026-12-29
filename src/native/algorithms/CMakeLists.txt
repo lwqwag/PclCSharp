@@ -40,6 +40,8 @@ set(SOURCES
     cloud_recognition.cpp
     cloud_hypotheses.cpp
     cloud_filters.cpp
+    cloud_icp_nonlinear.cpp
+    cloud_prerejective.cpp
     cloud_registration.cpp
     cloud_search_index.cpp
     cloud_segmentation.cpp
@@ -60,6 +62,7 @@ set(SOURCES
 
 set(HEADERS
     cloud_algorithms.h
+    cloud_features.h
     include/pcl_csharp/cloud_api.h
     filter.h
     io.h
@@ -101,6 +104,28 @@ endif()
 
 target_link_libraries(PclDll PRIVATE ${PCL_LIBRARIES} VTK::CommonCore VTK::CommonDataModel VTK::IOGeometry)
 target_link_directories(PclDll PRIVATE ${PCL_LIBRARY_DIRS})
+
+if(PCLCSHARP_ENABLE_OPENMP)
+    find_package(OpenMP QUIET COMPONENTS CXX)
+    if(OpenMP_CXX_FOUND)
+        # Instantiate the estimators here with OpenMP enabled. A prebuilt PCL may
+        # have compiled them without OpenMP, and PCL 1.15.1 has unsynchronized
+        # writes to the output density flag when a row cannot be estimated.
+        find_path(PCL_FEATURE_OMP_INCLUDE pcl/features/impl/normal_3d_omp.hpp
+            PATHS ${PCL_INCLUDE_DIRS} NO_DEFAULT_PATH REQUIRED)
+        foreach(name IN ITEMS normal_3d_omp fpfh_omp shot_omp)
+            set(header "${PCL_FEATURE_OMP_INCLUDE}/pcl/features/impl/${name}.hpp")
+            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${header}")
+            file(READ "${header}" source)
+            string(REPLACE "\n        output.is_dense = false;" "\n#pragma omp critical (pclcsharp_feature_density)\n        { output.is_dense = false; }" source "${source}")
+            string(REPLACE "\n      output.is_dense = false;" "\n#pragma omp critical (pclcsharp_feature_density)\n      { output.is_dense = false; }" source "${source}")
+            file(CONFIGURE OUTPUT "${name}_local.hpp" CONTENT "@source@" @ONLY)
+        endforeach()
+        set_property(SOURCE cloud_features.cpp APPEND PROPERTY COMPILE_DEFINITIONS PCLCSHARP_HAS_OPENMP_FEATURES)
+        set_property(SOURCE cloud_features.cpp APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}")
+        target_link_libraries(PclDll PRIVATE OpenMP::OpenMP_CXX)
+    endif()
+endif()
 
 if(MSVC)
     target_compile_options(PclDll PRIVATE /W3 /MP)

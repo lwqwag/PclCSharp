@@ -22,9 +22,9 @@ PclCSharp 是 [PCL（Point Cloud Library）](https://pointclouds.org/) 的 .NET 
 | 深度图 | `RangeImage.FromPointCloud`、`Width`/`Height`、`GetRanges`、`GetPoint`；`RangeImageBorderExtractor`、`NarfKeypoint`、`NarfDescriptor`；`RangeImageVisualizer`（原生 VTK 窗口） |
 | 文件读写 | PCD/PLY/TXT 点云读取，PCD/PLY 点云保存；OBJ/PLY/STL 网格读写；`PcdFields` 读取、添加、修改、删除 PCD 任意字段并写回（intensity、rgb、法线、自定义字段） |
 | 滤波 | 非有限点移除、CropBox、随机采样、索引提取、平面投影；均匀/体素/近似体素下采样；直通、统计/半径离群点（支持 negative）、Sigma 滤波；XYZI/RGB/RGBA/PointNormal 提供保留字段的体素/统计/半径/直通/CropBox 重载；XYZI 还支持双边滤波；条件滤波 `PointCondition` + `Filter.ConditionalRemoval` |
-| 特征与关键点 | 法线（全量、索引子集、积分图有序点云）、FPFH（33）、PFH（125）、SHOT（352）、BOARD 局部参考系；ISS、UniformSampling 关键点 |
+| 特征与关键点 | 法线（全量、索引子集、积分图有序点云）、FPFH（33）、PFH（125）、SHOT（352）、BOARD 局部参考系；ISS、UniformSampling 关键点；[并行法线、FPFH 和 SHOT](docs/Algorithms.md#并行特征估计) |
 | 识别 | [关键点 SHOT352 匹配、BOARD、Hough / GC 分组与候选位姿验证](docs/Algorithms.md#shot--board-与对应关系分组)、`IsmModel`、`IsmVoteList`、`ImplicitShapeModel.Train/Classify`、`Histogram153` |
-| 配准 | ICP、GICP、NDT（支持初始变换、收敛状态和适配分数） |
+| 配准 | ICP、GICP、NDT、[无初值粗配准与 ICP 精配准](docs/Algorithms.md#无初值粗配准与-icp-精配准)、[带曲率权重的非线性 ICP 与多帧增量配准](docs/Algorithms.md#多帧增量配准) |
 | 分割与拟合 | 地面提取、区域生长、欧氏聚类、平面/直线/球面 RANSAC、[法线与圆柱分割](docs/Algorithms.md#法线与圆柱分割)、[圆与圆锥拟合](docs/Algorithms.md#圆与圆锥拟合) |
 | 曲面 | [MLS 平滑与法线估计](docs/Algorithms.md#mls-平滑与法线估计)、凸包、凹包、[B 样条曲面与曲线](docs/Algorithms.md#b-样条曲面与曲线) |
 | 几何操作 | 4×4 刚体变换、点云拼接（XYZ 及带字段类型，保留字段）、有序点云、可复用 KdTree/Octree 索引、体素搜索、[子集搜索](docs/Algorithms.md#子集搜索)、[八叉树变化检测](docs/Algorithms.md#八叉树变化检测) |

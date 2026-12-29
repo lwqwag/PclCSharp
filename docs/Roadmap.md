@@ -35,7 +35,7 @@ Windows x64 Release 构建通过，33 个原生用例全部通过。WPF 示例�
 
 WPF 固定样例中，二维圆和三维圆拟合半径均为 0.3999 m，各检出 128 个内点。圆锥半角为 30.00°，检出 3,072 个内点。
 
-## 已实现，待发布
+## [1.15.1-beta.14](https://github.com/lwqwag/PclCSharp/releases/tag/v1.15.1-beta.14)
 
 ### P4 · 动态字段滤波
 
@@ -75,12 +75,39 @@ WPF 固定样例中，二维圆和三维圆拟合半径均为 0.3999 m，各检�
 - [x] **[B 样条曲面与曲线](Algorithms.md#b-样条曲面与曲线)**（11/4、11/5）。`Surface.FitBSplineSurface` / `FitTrimmedBSplineSurface` 返回 `PolygonMesh`，`FitBSplineCurve2D` 返回采样曲线点云，支持 `Pdm` / `Tdm` / `Sdm` / `Apdm` / `Asdm`。PCL 1.15.1 未导出 `FittingCurve2dATDM`，未封装 `Atdm`。
 - 构建脚本和 CI 改为安装 `pcl[visualization,surface-on-nurbs]`，缓存键同步更新。新增原生 CTest `bspline`；本地使用 PCL 源码构建的 `pcl_surface` 直接调用验证：曲面 8,192 三角面、修剪曲面 5,352 三角面、曲线 64 个采样点。
 
-## 后续批次
+### P9 · 无初值粗配准
 
-### 特征、识别与配准
-- [ ] **无初值粗配准**（14/5）。优先封装 `SampleConsensusPrerejective`，复用 FPFH，开放采样数、候选近邻数、相似度、对应距离和内点比例。用大初始偏差验证粗配准接 ICP 的位姿误差，并覆盖低重叠失败。SAC-IA 单独评估，不合并两种算法的参数。
-- [ ] **多帧增量配准**（14/2）。增加 `IterativeClosestPointNonLinear` 和曲率权重，先验证两帧配准，再验证至少三帧累计到首帧坐标系。记录变换方向、乘法顺序和失败帧处理，失败不更新累计位姿。
-- [ ] **并行特征估计**（13/1、14/5）。为法线、FPFH、SHOT 提供可选 OpenMP 路径。验证线程数设置、无 OpenMP 时的行为和与串行结果的数值偏差，记录固定数据集耗时后再决定默认值。
+- [x] **[无初值粗配准与 ICP 精配准](Algorithms.md#无初值粗配准与-icp-精配准)**（14/5）。`SampleConsensusPrerejective` 复用 FPFH，开放采样数、特征候选数、相似度、对应距离和最低内点比例。`PrerejectiveThenIcp` 将粗配准位姿作为 ICP 初值。
+
+Windows x64 Release 下 40 个原生用例全部通过，[新增用例](../tests/native/cloud_tests.cpp)覆盖 90° 旋转和大平移。[托管测试](../tests/AlgorithmSmoke/Program.cs)在 .NET Framework 4.8 和 .NET 8 上都通过了带杂波和噪声的 120° 旋转用例。精配准后的旋转误差约为 `4.40e-6 rad`，平移误差约为 `6.16e-6`，对应点 RMS 约为 `1.41e-4`。平移误差和 RMS 使用点云坐标单位。低重叠和 ICP 未收敛时返回失败并保留原输出点云。
+
+### P10 · 多帧增量配准
+
+- [x] **[多帧增量配准](Algorithms.md#多帧增量配准)**（14/2）。`IterativeClosestPointNonLinear` 支持 XYZ 与加权曲率的对应点搜索。`IncrementalRegistration` 将当前帧配准到上一成功帧，再按 `T(上一成功帧 → 首帧) × T(当前帧 → 上一成功帧)` 累计位姿。
+- [原生测试](../tests/native/cloud_tests.cpp)和[托管测试](../tests/AlgorithmSmoke/Program.cs)覆盖曲率权重改变匹配结果、两帧位姿精度、三帧累计和失败后恢复。被拒绝的帧保留原输出、参考帧和累计位姿。
+
+Windows x64 Release 下 42 个原生用例全部通过，.NET Framework 4.8 和 .NET 8 托管回归均通过。固定样本中，两帧配准的逐点 RMS 约为 `8.53e-6`，三帧累计到首帧后的逐点 RMS 约为 `9.40e-6`，均以点云坐标为单位。
+
+### P11 · 并行特征估计
+
+- [x] **[并行特征估计](Algorithms.md#并行特征估计)**（13/1、14/5）。法线、FPFH 和 SHOT 可按调用设置线程数，缺少 OpenMP 时回退到串行。[原生测试](../tests/native/cloud_tests.cpp)覆盖 1、2、4 线程、索引顺序和无效输出行。[托管测试与基准](../tests/AlgorithmSmoke/ParallelFeatures.cs)比较数值与耗时。
+
+启用 OpenMP 和无法发现 OpenMP 的 Windows x64 Release 构建均通过全部 43 项原生测试与 .NET Framework 4.8、.NET 8 托管回归。回退构建中，请求多线程的结果与串行完全一致。
+
+Windows x64 Release，Intel Core i9-13900HX，.NET 8.0.34。基准生成 `33 × 29` 和 `120 × 120` 的固定曲面点云，法线、FPFH 特征和 SHOT 的半径分别为 `0.03`、`0.06` 和 `0.07`。每种设置预热后交替采样 5 次，表中为耗时中位数。两种点云的法线分量和描述子各分箱最大绝对偏差均为 `0`。FPFH 耗时包含法线估计，SHOT 耗时包含 BOARD 参考系计算，使用同一份预先算好的法线云。
+
+| 固定样本 | 算法 | 1 线程 | 4 线程 | 加速比 |
+| --- | --- | ---: | ---: | ---: |
+| 957 点 | 法线 | 4.07 ms | 2.97 ms | 1.37× |
+| 957 点 | FPFH | 43.52 ms | 16.14 ms | 2.70× |
+| 957 点 | SHOT | 52.53 ms | 41.49 ms | 1.27× |
+| 14,400 点 | 法线 | 54.44 ms | 33.83 ms | 1.61× |
+| 14,400 点 | FPFH | 751.81 ms | 229.07 ms | 3.28× |
+| 14,400 点 | SHOT | 709.42 ms | 328.77 ms | 2.16× |
+
+加速随点数、邻域和算法而变化。默认使用单线程以保持调用的 CPU 开销可预期，需要并行时按调用传入 `threadCount`。
+
+## 后续批次
 
 ### 可视化与示例
 
@@ -92,6 +119,7 @@ WPF 固定样例中，二维圆和三维圆拟合半径均为 0.3999 m，各检�
 
 | 清单条目 | 处理决定 |
 | --- | --- |
+| SAC-IA（14/5） | 按独立配准算法评估。 |
 | 跟踪（07）、SIFT、Harris | 跟踪章节只有外部项目链接，两个关键点算法也没有对应的教程用例。待明确输入、预期结果与数据集后再排期。 |
 | 第 15 章的 WPF 集成 | 库内已有 [VtkView 点云与深度图示例](Algorithms.md#vtkview)及[独立窗口测试](../tests/VisualizationSmoke)。PclSharpDemo 接入控件属于该演示仓库的工作。原生渲染线程回调暂缓，先明确线程归属与释放规则。 |
 | ISM、边界特征、贪婪三角化 | 当前版本已有相应接口和[原生测试](../tests/native/cloud_tests.cpp)，不重复排期。 |
