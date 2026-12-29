@@ -258,6 +258,19 @@ using (var filtered = new PointCloudXYZI())
 
 `ComparisonOps` 提供 `GreaterThan` / `GreaterThanOrEqual` / `LessThan` / `LessThanOrEqual` / `Equal`（对应 PCL 的 `GT/GE/LT/LE/EQ`）。PCL `ConditionalRemoval` 没有 `negative`，需要取反时请组合条件；`keepOrganized` 会保留被过滤点的位置并写入用户值。
 
+## 平面剥离与聚类导出
+
+[PlaneClusterDemo](../samples/PlaneClusterDemo) 读取 XYZ PCD，剔除非有限点，然后重复拟合并移除平面。剩余点数达到 `--min-remaining` 时结束。找不到达到 `--min-plane-inliers` 的平面时也结束，并把剩余点交给欧氏聚类。
+
+`PointIndices.GetIndices(i)` 返回第 `i` 个簇的托管索引副本，索引从零开始，指向剥离平面后的点云。每个簇写入一个二进制 PCD，并回读核对点数后再保存为 `cluster-001.pcd` 等文件。传入新的输出目录即可保留以前的结果。
+
+```powershell
+$env:PATH = "$(Resolve-Path bin);$(Resolve-Path depend/x64);$env:PATH"
+dotnet run --project samples/PlaneClusterDemo -c Release -p:Platform=x64 -f net8.0 -- --sample build/plane-clusters
+```
+
+固定样例剥离两个平面，输出点数为 27 和 24 的两个簇。将 `--sample` 换成输入 PCD 路径即可处理自己的数据。`--help` 可查看平面距离、簇距离和点数阈值，也可以将 `-f net8.0` 换为 `-f net48`。
+
 ## 特征变体
 
 ```csharp
@@ -387,7 +400,7 @@ using (var withRange = new PointCloudWithRange())
 var narf = new Narf36(1, 2, 3, roll: 0, pitch: 0, yaw: 0, new float[36]);
 ```
 
-`RangeImage` 的角度参数使用弧度；`FromPointCloud` 默认分辨率 0.5°、水平 360°、垂直 180°。`GetPoint` 越界会抛异常。
+`RangeImage` 的角度参数使用弧度；`FromPointCloud` 默认分辨率 0.5°、水平 360°、垂直 180°。默认传感器位姿为单位矩阵。需要从其他视角投影时，传入行优先的刚体矩阵 `sensorPose`，将传感器坐标变换到点云坐标。`GetPoint` 的 XYZ 使用输入点云坐标系，`Range` 是点到传感器的距离。`GetPoint` 越界会抛异常。
 
 `PointCloudWithRange` 是 `pcl::PointWithRange` 容器（x/y/z/range），`Narf36` 是位置 + 姿态 + 36 bin 的值类型。
 
@@ -424,7 +437,7 @@ RangeImageVisualizer.Show(range, minValue: 0, maxValue: 10, grayscale: false, ti
 
 ### CloudViewer
 
-快速查看 `PointCloudXYZ` 或 `PointCloudXYZRGB`。PCL 使用自己的渲染线程，`ShowCloud` 等待当前帧提交完成。连续调用时使用相同的 ID 更新画面。以下示例中的 `cloud` 是已有的非空点云。
+快速查看 `PointCloudXYZ`、`PointCloudXYZRGB` 或 `PointCloudXYZRGBA`。PCL 的 `CloudViewer` 用 RGBA 点云的 RGB 通道着色，将各点的 `A` 一律按全不透明显示。PCL 使用自己的渲染线程，`ShowCloud` 等待当前帧提交完成。连续调用时使用相同的 ID 更新画面。以下示例中的 `cloud` 是已有的非空点云。
 
 ```csharp
 using (var viewer = new CloudViewer("Preview"))
@@ -464,6 +477,36 @@ using (var viewer = new PCLVisualizer("Before / After"))
 播放连续帧时，在 `while (!viewer.WasStopped)` 循环中调用 `UpdatePointCloud(next, "result")` 和 `SpinOnce(16)`。键鼠事件在每轮原生事件处理结束后派发。带布尔返回值的添加、修改或删除操作失败时返回 `false`，例如 ID 已存在或更新目标不存在。
 
 `AddPointCloud` 和 `UpdatePointCloud` 支持 XYZ 和 XYZRGB。`AddPointCloudNormals` 需要一一对应的 XYZ 和 `PointCloudNormal`，可用 `Features.EstimateNormalCloud` 计算法线。支持 `SetCameraPosition`、`AddLine`、`AddSphere`、`AddPlane` 和 `AddCone`。圆锥的轴向量长度决定高度，角度单位为度。
+
+### 交互式 ICP 和连续帧
+
+[InteractiveIcpDemo](../samples/InteractiveIcpDemo) 在 Windows x64 桌面显示三帧固定点云。绿色为上一帧，橙色为当前帧。F8 执行一次 ICP 迭代并更新误差，F9 接受当前预览并进入下一帧，F10 重置，Esc 退出。
+
+每次迭代将当前原始帧配准到上一原始帧，并将上一次求得的相对位姿作为初值。ICP 返回的完整相对位姿已经包含初值。示例将它乘到上一帧累计位姿的右侧，并对当前原始帧应用所得矩阵一次。失败时保留预览和已接受的位姿。
+
+```powershell
+$env:PATH = "$(Resolve-Path bin);$(Resolve-Path depend/x64);$env:PATH"
+dotnet run --project samples/InteractiveIcpDemo -c Release -p:Platform=x64
+dotnet run --project samples/InteractiveIcpDemo -c Release -p:Platform=x64 -- --verify
+```
+
+`--verify` 在不打开窗口的情况下检查连续三帧、失败时的预览、重置和累计位姿。
+
+### 相机视角与深度图联动
+
+`PCLVisualizer.GetCameraPose(viewport)` 返回相机到点云坐标系的行优先 `4 × 4` 刚体矩阵。相机局部轴为 X 向右、Y 向下、Z 向前。已有多个视口时传入 `CreateViewPort` 返回的编号，读取时编号 `0` 表示第一个渲染器。
+
+每次视角变动后，用同一份点云和新的位姿生成深度图。以下示例可在 WPF `DispatcherTimer` 的 Tick 中调用。`depthViewport` 是已加载的 `VtkView`，独立 PCL 窗口和 WPF 控件均在当前 UI 线程创建。可缓存上一次位姿，只在矩阵有变化时刷新。
+
+```csharp
+viewer.SpinOnce(1, false);
+if (!viewer.WasStopped)
+{
+    using var depth = RangeImage.FromPointCloud(cloud, viewer.GetCameraPose(),
+        angularResolution: Math.PI / 180, maxAngleWidth: Math.PI / 2, maxAngleHeight: Math.PI / 2);
+    depthViewport.ShowRangeImage(depth);
+}
+```
 
 ### PCLPlotter
 

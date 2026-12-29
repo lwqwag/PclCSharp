@@ -34,6 +34,7 @@ namespace PclCSharp
         [DllImport(Library)]
         private static extern int visualizerCamera(IntPtr scene, double x, double y, double z,
             double targetX, double targetY, double targetZ, double upX, double upY, double upZ, int viewport);
+        [DllImport(Library)] private static extern int visualizerCameraPose(IntPtr scene, int viewport, [Out] float[] pose);
         [DllImport(Library)] private static extern int visualizerCloud(IntPtr scene, IntPtr cloud, string id, int viewport, int update);
         [DllImport(Library)] private static extern int visualizerRgbCloud(IntPtr scene, IntPtr cloud, string id, int viewport, int update);
         [DllImport(Library)] private static extern int visualizerNormals(IntPtr scene, IntPtr cloud, IntPtr normals, int level, float scale, string id, int viewport);
@@ -117,6 +118,16 @@ namespace PclCSharp
         public void SetCameraPosition(double x, double y, double z, double targetX, double targetY, double targetZ,
             double upX, double upY, double upZ, int viewport = 0)
             => Check(visualizerCamera(window.Handle, x, y, z, targetX, targetY, targetZ, upX, upY, upZ, viewport));
+
+        /// <summary>Reads the row-major 4x4 transform from the camera frame into the point cloud frame.</summary>
+        /// <remarks>The optical axes point right, down and forward. Viewport 0 reads the first viewport.</remarks>
+        public float[] GetCameraPose(int viewport = 0)
+        {
+            if (viewport < 0) throw new ArgumentOutOfRangeException(nameof(viewport));
+            var pose = new float[16];
+            Check(visualizerCameraPose(window.Handle, viewport, pose));
+            return pose;
+        }
 
         public bool AddPointCloud(PointCloudXYZ cloud, string id = "cloud", int viewport = 0)
             => SetCloud(cloud, id, viewport, false);

@@ -35,12 +35,40 @@ internal static partial class Program
         TestPcdFilters();
         if (args.Length > 0) TestTableScene(args[0]);
         TestNormalSegmentation();
+        TestClusterIndices();
         TestRoundModels();
         TestSubsets();
         TestOctreeChanges();
         TestOctreeCompression();
+        TestRangeImageSensorPose();
         TestNarfBufferGrowth();
         Console.WriteLine("Algorithm tests passed on " + Environment.Version);
+    }
+
+    private static void TestClusterIndices()
+    {
+        using var cloud = new PointCloudXYZ();
+        for (int i = 0; i < 4; ++i) cloud.Push(.01 * i, 0, 0);
+        for (int i = 0; i < 3; ++i) cloud.Push(1 + .01 * i, 0, 0);
+        cloud.Push(2, 0, 0);
+
+        using var clusters = new PointIndices();
+        Segmentation.euclideanCluster(cloud.PointCloudXYZPointer, .05, 3, 8, clusters.PointIndicesPointer);
+        Require(clusters.Size == 2, "Expected two Euclidean clusters");
+        var first = clusters.GetIndices(0);
+        var second = clusters.GetIndices(1);
+        Require(first.Concat(second).OrderBy(index => index).SequenceEqual(Enumerable.Range(0, 7)),
+            "Cluster indices must refer to source rows and omit the isolated point");
+
+        var modified = clusters.GetIndices(0);
+        modified[0] = -1;
+        Require(clusters.GetIndices(0).SequenceEqual(first), "Cluster indices must be a detached copy");
+        Expect<ArgumentOutOfRangeException>(() => clusters.GetIndices(-1));
+        Expect<ArgumentOutOfRangeException>(() => clusters.GetIndices(2));
+        clusters.Dispose();
+        Expect<ObjectDisposedException>(() => clusters.GetIndices(0));
+        Require(first.Concat(second).OrderBy(index => index).SequenceEqual(Enumerable.Range(0, 7)),
+            "Copies must outlive the native cluster list");
     }
 
     private static void TestRecognition()

@@ -28,6 +28,8 @@ namespace PointCloudSharp
         [DllImport(PointCloudNative.Library, EntryPoint = "getSizeOfIndice", ExactSpelling = true)]
         public static extern int getSizeOfIndice(IntPtr PointIndicesPointer, int pos);
 
+        [DllImport(PointCloudNative.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+        private static extern int pointIndicesCopy(NativeSafeHandle handle, int index, [Out] int[] output, int capacity);
 
 
         //字段
@@ -66,6 +68,21 @@ namespace PointCloudSharp
         public int GetSizeOfIndice(int index)
         {
             return getSizeOfIndice(Handle, index);
+        }
+
+        /// <summary>Returns a managed copy of the zero-based point indices for the selected cluster.</summary>
+        public int[] GetIndices(int index)
+        {
+            ThrowIfDisposed();
+            int count = pointIndicesCopy(_handle, index, null, 0);
+            if (count == -1) throw new ArgumentOutOfRangeException(nameof(index));
+            if (count < 0) throw new InvalidOperationException("Could not read the cluster size.");
+            if (count == 0) return Array.Empty<int>();
+
+            var indices = new int[count];
+            if (pointIndicesCopy(_handle, index, indices, count) != count)
+                throw new InvalidOperationException("Could not copy the cluster indices.");
+            return indices;
         }
 
 

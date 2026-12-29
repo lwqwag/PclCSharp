@@ -23,6 +23,12 @@ static void Expect<T>(Action action) where T : Exception
     throw new InvalidOperationException("Expected " + typeof(T).Name);
 }
 
+static void CheckPose(float[] actual, float[] expected)
+{
+    Require(actual.Length == expected.Length && actual.Zip(expected, (a, b) => Math.Abs(a - b)).All(e => e < 1e-5),
+        "Unexpected row-major camera-to-world pose");
+}
+
 static void Send(string title, uint message, int w = 0, int l = 0)
 {
     var hwnd = FindWindow(null, title);
@@ -77,8 +83,19 @@ using (var viewer = new PCLVisualizer(title))
     Require(viewer.AddPlane(0, 0, 1, 1), "Plane");
     Require(viewer.AddCone(1, 1, 1, 0, 0, 1, 15), "Cone");
     viewer.ResetCamera();
+    viewer.SetCameraPosition(0, 0, 0, 0, 0, 1, 0, -1, 0);
+    CheckPose(viewer.GetCameraPose(), [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+    Expect<ArgumentException>(() => viewer.GetCameraPose(int.MaxValue));
     viewer.SetCameraPosition(4, 4, 15, 4, 4, 0, 0, 1, 0, left);
     viewer.SpinOnce(50);
+    var firstPose = viewer.GetCameraPose(left);
+    CheckPose(firstPose, [1, 0, 0, 4, 0, -1, 0, 4, 0, 0, -1, 15, 0, 0, 0, 1]);
+    using var firstRange = RangeImage.FromPointCloud(xyz, firstPose);
+    viewer.SetCameraPosition(4, 4, 10, 4, 4, 0, 0, 1, 0, left);
+    using var secondRange = RangeImage.FromPointCloud(xyz, viewer.GetCameraPose(left));
+    Require(Math.Abs(firstRange.GetRanges().Where(float.IsFinite).Min() - 15) < .01 &&
+        Math.Abs(secondRange.GetRanges().Where(float.IsFinite).Min() - 10) < .01,
+        "Moving the camera toward the point-cloud plane should change the observed range from 15 to 10");
     Require(viewer.UpdatePointCloud(xyz, "xyz"), "Update XYZ");
     Require(viewer.UpdatePointCloud(rgb, "rgb"), "Update RGB");
     bool key = false, mouse = false;
@@ -107,6 +124,16 @@ using (var viewer = new CloudViewer(title))
 {
     Require(viewer.ShowCloud(xyz), "Show XYZ");
     Require(viewer.ShowCloud(rgb, "rgb"), "Show RGB");
+    Expect<ArgumentNullException>(() => viewer.ShowCloud((PointCloudXYZRGBA)null));
+    using (var rgba = new PointCloudXYZRGBA())
+    {
+        Expect<ArgumentException>(() => viewer.ShowCloud(rgba));
+        rgba.Push(0, 0, 0, 255, 0, 0, 0);
+        rgba.Push(1, 0, 0, 0, 255, 0, 128);
+        rgba.Push(0, 1, 0, 0, 0, 255, 255);
+        Require(viewer.ShowCloud(rgba, "rgba"), "Show RGBA");
+        Require(rgba[0].A == 0 && rgba[1].A == 128 && rgba[2].A == 255, "Viewer changed source alpha values");
+    }
     Send(title, 0x10);
     WaitFor(() => viewer.WasStopped(10), () => Thread.Sleep(10));
 }

@@ -107,13 +107,15 @@ Windows x64 Release，Intel Core i9-13900HX，.NET 8.0.34。基准生成 `33 × 
 
 加速随点数、邻域和算法而变化。默认使用单线程以保持调用的 CPU 开销可预期，需要并行时按调用传入 `threadCount`。
 
-## 后续批次
+## 已实现，待发布
 
 ### 可视化与示例
 
-- [ ] **交互式 ICP 和连续帧**（14/3、15）。用已有的 [Keyboard、SpinOnce 和 UpdatePointCloud](../src/managed/PclCSharp.Algorithms/PCLVisualizer.cs) 配合 [ICP](../src/managed/PclCSharp.Algorithms/Registration.cs) 的单次迭代和初始变换，演示按键推进、重置、更新文字及关闭窗口。验证累计变换不会重复应用。
-- [ ] **彩色点云与视角联动**（15/1、15/2）。为 `CloudViewer` 增加 XYZRGBA 输入，注明透明度处理方式。给 `PCLVisualizer` 增加相机位姿读取，给 `RangeImage.FromPointCloud` 增加传感器位姿重载。用固定几何体验证视角改变后深度图同步更新。
-- [ ] **端到端示例**（09/5、12/3）。组合已有拟合、提取、聚类和 PCD 写入接口，演示循环移除平面并逐簇保存。设定剩余点数和无有效内点两种停止条件，回读验证各簇点数。
+- [x] **[交互式 ICP 和连续帧](Algorithms.md#交互式-icp-和连续帧)**（14/3、15）。示例支持按键执行单次迭代、推进帧、重置及关闭窗口。Windows x64 原生 CTest 和三帧示例验证累计变换只应用一次，桌面验证覆盖按键和窗口关闭。
+- [x] **[彩色点云与视角联动](Algorithms.md#相机视角与深度图联动)**（15/1、15/2）。`CloudViewer` 支持以不透明 RGB 显示 XYZRGBA。`PCLVisualizer.GetCameraPose` 返回可传给 `RangeImage.FromPointCloud` 的传感器位姿。Windows x64 原生和双框架托管测试验证了旋转和平移，桌面测试中相机移动后固定几何体的测距从 15 更新为 10。
+- [x] **[端到端示例](Algorithms.md#平面剥离与聚类导出)**（09/5、12/3）。示例循环剥离平面，按剩余点数或有效内点判断停止。欧氏聚类后逐簇保存二进制 PCD 并回读核对点数。固定样例移除 169 点和 121 点的两个平面，剩余点云的两个簇分别回读出 27 点和 24 点。.NET Framework 4.8 和 .NET 8 均验证了两种停止条件。
+
+Windows x64 Release 解决方案构建成功，45 项原生 CTest、双框架托管回归和桌面可视化测试通过。交互式示例的第二帧和第三帧累计配准 RMS 分别约为 `1.53e-7` 和 `3.49e-7`，以点云坐标为单位。
 
 ## 暂缓和已有覆盖
 

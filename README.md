@@ -130,11 +130,13 @@ ctest --test-dir build -C Release --output-on-failure -L native
 
 | 路径 | 内容 |
 | --- | --- |
-| [`PclCSharp.sln`](PclCSharp.sln) | 托管库、运行时包和 WPF 示例的解决方案 |
+| [`PclCSharp.sln`](PclCSharp.sln) | 托管库、运行时包和示例的解决方案 |
 | [`src/managed`](src/managed) | SDK 风格托管项目：Runtime、PointCloud、Algorithms |
 | [`src/managed/PclCSharp.Wpf`](src/managed/PclCSharp.Wpf) | .NET 8 WPF 控件 `VtkView`，支持 NuGet 和项目引用 |
 | [`src/native`](src/native) | CMake 原生点云存储和算法实现 |
 | [`samples/WpfHelixDemo`](samples/WpfHelixDemo) | WPF + HelixToolkit 点云查看/算法演示 |
+| [`samples/InteractiveIcpDemo`](samples/InteractiveIcpDemo) | PCL 独立窗口的交互式 ICP 和连续帧配准 |
+| [`samples/PlaneClusterDemo`](samples/PlaneClusterDemo) | 平面剥离、欧氏聚类和 PCD 导出回读 |
 | [`samples/data`](samples/data) | PCD/PLY/OBJ/STL/TXT 示例数据 |
 | [`tests/native`](tests/native) | C++ 单元测试 |
 | [`tools/ci`](tools/ci) | 运行时 DLL/许可证收集脚本 |

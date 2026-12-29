@@ -98,6 +98,9 @@ PCL_CSHARP_EXPORT int __stdcall geometricConsistencyGrouping(
 PCL_CSHARP_EXPORT void* __stdcall rangeImageCreate(
     const pcl_csharp::Cloud* input, double angular_resolution,
     double max_angle_width, double max_angle_height);
+PCL_CSHARP_EXPORT void* __stdcall rangeImageCreateFromPose(
+    const pcl_csharp::Cloud* input, const float* sensor_pose, double angular_resolution,
+    double max_angle_width, double max_angle_height);
 PCL_CSHARP_EXPORT void __stdcall rangeImageDestroy(void* range_image);
 PCL_CSHARP_EXPORT int __stdcall rangeImageWidth(void* range_image);
 PCL_CSHARP_EXPORT int __stdcall rangeImageHeight(void* range_image);

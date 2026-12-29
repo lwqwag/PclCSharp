@@ -650,6 +650,50 @@ namespace
         return pose;
     }
 
+    void icpSingleIteration()
+    {
+        auto source = makeVolume();
+        const auto base_count = source.size();
+        // Nearby pairs share a correspondence on the first step and separate as the pose improves.
+        for (std::size_t i = 0; i < base_count; i += 7)
+        {
+            const auto point = source[i];
+            source.emplace_back(point.x + .04f, point.y, point.z);
+        }
+        const auto raw_source = source;
+        const auto expected = registrationPose(Eigen::Vector3f::UnitZ(), .015f, { .06f, -.01f, .025f });
+        Cloud target;
+        require(cloudTransform(&raw_source, &target, expected.data()) == 0, "Could not create the ICP target");
+
+        RowMajorPose cumulative = RowMajorPose::Identity();
+        Cloud aligned;
+        double first_fitness = 0;
+        double fitness = 0;
+        for (int step = 0; step < 3; ++step)
+        {
+            RowMajorPose next_pose;
+            require(cloudAlignIcp(&source, &target, &aligned, 1, .11, 1e-6, cumulative.data(),
+                next_pose.data(), &fitness) == 1, "Single ICP iteration did not produce a pose");
+            require(source.size() == raw_source.size() && aligned.size() == raw_source.size(),
+                "The ICP step changed the source or output point count");
+            for (std::size_t i = 0; i < raw_source.size(); ++i)
+            {
+                const Eigen::Vector3f raw_point = raw_source[i].getVector3fMap();
+                require(source[i].getVector3fMap().isApprox(raw_point, 0), "The ICP step changed the raw source");
+                const Eigen::Vector3f expected_point = next_pose.topLeftCorner<3, 3>() * raw_point
+                    + next_pose.topRightCorner<3, 1>();
+                require((aligned[i].getVector3fMap() - expected_point).norm() < .0001f,
+                    "The ICP output must apply its cumulative pose once to the raw source");
+            }
+            if (step == 0)
+                first_fitness = fitness;
+            cumulative = next_pose;
+        }
+        require(first_fitness > 1e-6 && fitness < 1e-8, "Successive one-iteration ICP steps should refine the fit");
+        require((cumulative - expected).cwiseAbs().maxCoeff() < .0005f,
+            "Successive ICP steps should recover the known source-to-target pose");
+    }
+
     PointNormalCloud transformRegistrationCloud(const PointNormalCloud& input, const RowMajorPose& pose)
     {
         PointNormalCloud result = input;
@@ -1687,6 +1731,57 @@ namespace
         rangeImageDestroy(image);
     }
 
+    void rangeImagePose()
+    {
+        Cloud local;
+        Cloud world;
+        for (int x = -5; x <= 5; ++x)
+            for (int y = -5; y <= 5; ++y)
+            {
+                local.emplace_back(x * .125f, y * .125f, 2);
+                world.emplace_back(6, -1 + y * .125f, 2 - x * .125f);
+            }
+
+        const std::array<float, 16> pose{0, 0, 1, 4, 0, 1, 0, -1, -1, 0, 0, 2, 0, 0, 0, 1};
+        using Image = std::unique_ptr<void, decltype(&rangeImageDestroy)>;
+        Image reference(rangeImageCreate(&local, .02, 1.2, 1.2), rangeImageDestroy);
+        Image posed(rangeImageCreateFromPose(&world, pose.data(), .02, 1.2, 1.2), rangeImageDestroy);
+        require(reference && posed, "Range image creation with a rigid sensor pose failed");
+        const int width = rangeImageWidth(reference.get());
+        const int height = rangeImageHeight(reference.get());
+        require(width > 0 && height > 0 && rangeImageWidth(posed.get()) == width && rangeImageHeight(posed.get()) == height,
+            "Equivalent point geometry should occupy the same image grid");
+
+        int finite = 0;
+        for (int y = 0; y < height; ++y)
+            for (int x = 0; x < width; ++x)
+            {
+                double camera_point[4], world_point[4];
+                require(rangeImageGetPoint(reference.get(), x, y, camera_point) == 0 &&
+                    rangeImageGetPoint(posed.get(), x, y, world_point) == 0, "Range image pixel lookup failed");
+                if (!std::isfinite(camera_point[3]))
+                {
+                    require(!std::isfinite(world_point[3]), "Unexpected observed pixel in the posed image");
+                    continue;
+                }
+                ++finite;
+                require(near(world_point[3], camera_point[3]) && near(world_point[0], 4 + camera_point[2]) &&
+                    near(world_point[1], -1 + camera_point[1]) && near(world_point[2], 2 - camera_point[0]),
+                    "Range must be sensor-relative while XYZ remains in world coordinates");
+            }
+        require(finite > 20, "The posed range image has too few observed pixels");
+
+        double center[4];
+        require(rangeImageGetPoint(posed.get(), width / 2, height / 2, center) == 0 &&
+            near(center[0], 6, .08) && near(center[1], -1, .08) && near(center[2], 2, .08) && near(center[3], 2, .02),
+            "The sensor looks toward the middle of the world-space plane at range 2");
+
+        auto scaled_pose = pose;
+        scaled_pose[2] = 2;
+        Image invalid(rangeImageCreateFromPose(&world, scaled_pose.data(), .02, 1.2, 1.2), rangeImageDestroy);
+        require(!invalid, "A scaled sensor pose should be rejected");
+    }
+
 
     void pointWithRange()
     {
@@ -1928,6 +2023,7 @@ namespace
         { "smoothing_normals", smoothingNormals },
         { "hulls", hulls },
         { "icp", icp },
+        { "icp_single_iteration", icpSingleIteration },
         { "icp_non_linear", icpNonLinear },
         { "incremental_registration", incrementalRegistration },
         { "prerejective_registration", prerejectiveRegistration },
@@ -1949,6 +2045,7 @@ namespace
         { "shot_matching", shotMatching },
         { "hypotheses", hypotheses },
         { "range_image", rangeImage },
+        { "range_image_pose", rangeImagePose },
         { "point_with_range", pointWithRange },
         { "narf", narf },
         { "ism", ism },

@@ -3,9 +3,13 @@
 #include <pcl/visualization/cloud_viewer.h>
 #include <pcl/visualization/pcl_plotter.h>
 #include <vtkAutoInit.h>
+#include <vtkCamera.h>
 #include <vtkRenderWindow.h>
 #include <vtkRenderWindowInteractor.h>
+#include <vtkRenderer.h>
+#include <vtkRendererCollection.h>
 
+#include <cmath>
 #include <deque>
 #include <stdexcept>
 #include <vector>
@@ -17,6 +21,7 @@ namespace
     using namespace pcl_csharp;
     using namespace pcl::visualization;
     using RgbCloud = pcl::PointCloud<pcl::PointXYZRGB>;
+    using RgbaCloud = pcl::PointCloud<pcl::PointXYZRGBA>;
     using Normals = pcl::PointCloud<pcl::Normal>;
 
     // PCL 1.15.1 can report wasStopped() before a chart has received any close
@@ -152,6 +157,40 @@ PCL_CSHARP_EXPORT int __stdcall visualizerCamera(Scene* scene, double x, double 
     });
 }
 
+PCL_CSHARP_EXPORT int __stdcall visualizerCameraPose(Scene* scene, int viewport, float* output)
+{
+    if (viewport < 0 || !output) return invalid_argument;
+    return invokeWindow(scene, [&](Scene& s) {
+        auto renderers = s.viewer.getRendererCollection();
+        auto* renderer = static_cast<vtkRenderer*>(renderers->GetItemAsObject(viewport));
+        if (!renderer) return invalid_argument;
+
+        vtkCamera* camera = renderer->GetActiveCamera();
+        const Eigen::Map<const Eigen::Vector3d> position(camera->GetPosition());
+        const Eigen::Map<const Eigen::Vector3d> target(camera->GetFocalPoint());
+        const Eigen::Map<const Eigen::Vector3d> up(camera->GetViewUp());
+        const Eigen::Vector3d direction = target - position;
+        const double distance = direction.norm();
+        if (!(distance > 0) || !std::isfinite(distance)) return invalid_argument;
+
+        // Match the RangeImage camera frame, with right, down and forward as the local axes.
+        const Eigen::Vector3d forward = direction / distance;
+        const Eigen::Vector3d right = forward.cross(up);
+        const double rightLength = right.norm();
+        if (!(rightLength > 1e-12) || !std::isfinite(rightLength)) return invalid_argument;
+
+        Eigen::Matrix4f pose = Eigen::Matrix4f::Identity();
+        pose.block<3, 1>(0, 0) = (right / rightLength).cast<float>();
+        pose.block<3, 1>(0, 1) = forward.cross(right / rightLength).cast<float>();
+        pose.block<3, 1>(0, 2) = forward.cast<float>();
+        pose.block<3, 1>(0, 3) = position.cast<float>();
+        if (!pose.allFinite()) return invalid_argument;
+        Eigen::Map<Eigen::Matrix<float, 4, 4, Eigen::RowMajor>> rowMajor(output);
+        rowMajor = pose;
+        return 0;
+    });
+}
+
 PCL_CSHARP_EXPORT int __stdcall visualizerCloud(Scene* scene, const Cloud* cloud,
     const char* id, int viewport, int update)
 {
@@ -279,6 +318,17 @@ PCL_CSHARP_EXPORT int __stdcall cloudViewerShow(CloudViewer* viewer, const Cloud
 PCL_CSHARP_EXPORT int __stdcall cloudViewerStopped(CloudViewer* viewer, int milliseconds)
 {
     return invokeWindow(viewer, [&](CloudViewer& v) { return v.wasStopped(milliseconds); });
+}
+
+PCL_CSHARP_EXPORT int __stdcall cloudViewerShowRgba(CloudViewer* viewer, const RgbaCloud* cloud, const char* id)
+{
+    if (!cloud || cloud->empty() || !id) return invalid_argument;
+    return invokeWindow(viewer, [&](CloudViewer& v) {
+        if (v.wasStopped(0)) return 0;
+        // PCL CloudViewer's PointXYZRGBA overload uses its RGB color handler.
+        v.showCloud(snapshot(*cloud), id);
+        return 1;
+    });
 }
 
 PCL_CSHARP_EXPORT Chart* __stdcall plotterCreate(const char* title) { return create<Chart>(title); }

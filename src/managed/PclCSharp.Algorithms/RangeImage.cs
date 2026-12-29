@@ -29,6 +29,10 @@ namespace PclCSharp
             IntPtr input, double angularResolution, double maxAngleWidth, double maxAngleHeight);
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+        private static extern IntPtr rangeImageCreateFromPose(
+            IntPtr input, [In] float[] sensorPose, double angularResolution, double maxAngleWidth, double maxAngleHeight);
+
+        [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
         private static extern void rangeImageDestroy(IntPtr rangeImage);
 
         [DllImport(CloudAlgorithmInterop.Library, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
@@ -62,21 +66,62 @@ namespace PclCSharp
             double angularResolution = 0.5 * Math.PI / 180.0,
             double maxAngleWidth = 2.0 * Math.PI,
             double maxAngleHeight = Math.PI)
-        {
-            if (cloud == null) throw new ArgumentNullException(nameof(cloud));
-            if (!(angularResolution > 0) || double.IsInfinity(angularResolution))
-                throw new ArgumentOutOfRangeException(nameof(angularResolution));
-            if (!(maxAngleWidth > 0) || double.IsInfinity(maxAngleWidth))
-                throw new ArgumentOutOfRangeException(nameof(maxAngleWidth));
-            if (!(maxAngleHeight > 0) || double.IsInfinity(maxAngleHeight))
-                throw new ArgumentOutOfRangeException(nameof(maxAngleHeight));
+            => Create(cloud, null, angularResolution, maxAngleWidth, maxAngleHeight);
 
-            var handle = rangeImageCreate(
-                cloud.PointCloudXYZPointer, angularResolution, maxAngleWidth, maxAngleHeight);
+        /// <summary>Creates a range image from a row-major, rigid 4x4 sensor-to-cloud pose.</summary>
+        /// <remarks>The sensor axes point right, down and forward. Pixel positions use the input cloud frame.</remarks>
+        public static RangeImage FromPointCloud(
+            PointCloudXYZ cloud, float[] sensorPose,
+            double angularResolution = 0.5 * Math.PI / 180.0,
+            double maxAngleWidth = 2.0 * Math.PI,
+            double maxAngleHeight = Math.PI)
+        {
+            ValidateSensorPose(sensorPose);
+            return Create(cloud, sensorPose, angularResolution, maxAngleWidth, maxAngleHeight);
+        }
+
+        private static RangeImage Create(PointCloudXYZ cloud, float[] sensorPose,
+            double angularResolution, double maxAngleWidth, double maxAngleHeight)
+        {
+            var input = CloudAlgorithmInterop.GetPointer(cloud, nameof(cloud));
+            CloudAlgorithmInterop.Positive(angularResolution, nameof(angularResolution));
+            CloudAlgorithmInterop.Positive(maxAngleWidth, nameof(maxAngleWidth));
+            CloudAlgorithmInterop.Positive(maxAngleHeight, nameof(maxAngleHeight));
+
+            var handle = sensorPose == null
+                ? rangeImageCreate(input, angularResolution, maxAngleWidth, maxAngleHeight)
+                : rangeImageCreateFromPose(input, sensorPose, angularResolution, maxAngleWidth, maxAngleHeight);
             GC.KeepAlive(cloud);
-            if (handle == IntPtr.Zero)
-                throw new InvalidOperationException("Range image creation failed.");
             return new RangeImage(handle);
+        }
+
+        private static void ValidateSensorPose(float[] sensorPose)
+        {
+            if (sensorPose == null) throw new ArgumentNullException(nameof(sensorPose));
+            if (sensorPose.Length != 16 ||
+                Array.Exists(sensorPose, value => float.IsNaN(value) || float.IsInfinity(value)) ||
+                sensorPose[12] != 0 || sensorPose[13] != 0 || sensorPose[14] != 0 || sensorPose[15] != 1)
+                throw new ArgumentException("Expected a finite, row-major 4x4 sensor-to-cloud pose.", nameof(sensorPose));
+
+            // RangeImage inverts this affine matrix as an isometry.
+            const double tolerance = 1e-4;
+            const string rotationError = "The sensor pose must contain a proper rotation.";
+            for (int row = 0; row < 12; row += 4)
+                for (int other = row; other < 12; other += 4)
+                {
+                    double dot = (double)sensorPose[row] * sensorPose[other] +
+                        (double)sensorPose[row + 1] * sensorPose[other + 1] +
+                        (double)sensorPose[row + 2] * sensorPose[other + 2];
+                    if (Math.Abs(dot - (row == other ? 1 : 0)) > tolerance)
+                        throw new ArgumentException(rotationError, nameof(sensorPose));
+                }
+
+            double determinant =
+                sensorPose[0] * ((double)sensorPose[5] * sensorPose[10] - (double)sensorPose[6] * sensorPose[9]) -
+                sensorPose[1] * ((double)sensorPose[4] * sensorPose[10] - (double)sensorPose[6] * sensorPose[8]) +
+                sensorPose[2] * ((double)sensorPose[4] * sensorPose[9] - (double)sensorPose[5] * sensorPose[8]);
+            if (Math.Abs(determinant - 1) > tolerance)
+                throw new ArgumentException(rotationError, nameof(sensorPose));
         }
 
         public int Width

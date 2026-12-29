@@ -130,10 +130,12 @@ See [docs/BuildWithVcpkg.md](docs/BuildWithVcpkg.md) for prerequisites and troub
 
 | Path | Contents |
 | --- | --- |
-| [`PclCSharp.sln`](PclCSharp.sln) | Solution for the managed libraries, runtime package and WPF sample |
+| [`PclCSharp.sln`](PclCSharp.sln) | Solution for the managed libraries, runtime package and samples |
 | [`src/managed`](src/managed) | SDK-style managed projects: Runtime, PointCloud, Algorithms |
 | [`src/native`](src/native) | CMake native point-cloud storage and algorithm implementations |
 | [`samples/WpfHelixDemo`](samples/WpfHelixDemo) | WPF + HelixToolkit point-cloud viewer and algorithm demo |
+| [`samples/InteractiveIcpDemo`](samples/InteractiveIcpDemo) | Step-by-step ICP and frame registration in a standalone PCL window |
+| [`samples/PlaneClusterDemo`](samples/PlaneClusterDemo) | Plane removal, Euclidean clustering, and verified PCD export |
 | [`samples/data`](samples/data) | Sample PCD/PLY/OBJ/STL/TXT data |
 | [`tests/native`](tests/native) | C++ unit tests |
 | [`tools/ci`](tools/ci) | Runtime DLL and license collection scripts |

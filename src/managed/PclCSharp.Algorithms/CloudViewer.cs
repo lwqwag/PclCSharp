@@ -14,6 +14,7 @@ namespace PclCSharp
         [DllImport(Library)] private static extern IntPtr cloudViewerCreate(string title);
         [DllImport(Library)] private static extern void cloudViewerDestroy(IntPtr viewer);
         [DllImport(Library)] private static extern int cloudViewerShow(IntPtr viewer, IntPtr cloud, IntPtr rgb, string id);
+        [DllImport(Library)] private static extern int cloudViewerShowRgba(IntPtr viewer, IntPtr cloud, string id);
         [DllImport(Library)] private static extern int cloudViewerStopped(IntPtr viewer, int milliseconds);
 
         public CloudViewer(string title = "Cloud Viewer")
@@ -33,6 +34,15 @@ namespace PclCSharp
         {
             if (cloud == null) throw new ArgumentNullException(nameof(cloud));
             int status = cloudViewerShow(window.Handle, IntPtr.Zero, cloud.PointCloudXYZRGBPointer, Name(id));
+            GC.KeepAlive(cloud);
+            return Success(status);
+        }
+
+        /// <summary>Displays the RGB channels of an RGBA cloud. PCL CloudViewer renders each point as opaque.</summary>
+        public bool ShowCloud(PointCloudXYZRGBA cloud, string id = "cloud")
+        {
+            if (cloud == null) throw new ArgumentNullException(nameof(cloud));
+            int status = cloudViewerShowRgba(window.Handle, cloud.PointCloudXYZRGBAPointer, Name(id));
             GC.KeepAlive(cloud);
             return Success(status);
         }

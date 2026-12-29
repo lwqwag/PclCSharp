@@ -1,9 +1,12 @@
+#include <pcl/PointIndices.h>
 #include <pcl/point_cloud.h>
 #include <pcl/point_types.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <vector>
 
 namespace
 {
@@ -122,4 +125,19 @@ extern "C" __declspec(dllexport) int __stdcall pointCloudTransfer(
         }
     }
     catch (...) { return failed; }
+}
+
+extern "C" __declspec(dllexport) int __stdcall pointIndicesCopy(
+    const std::vector<pcl::PointIndices>* clusters, int index, int* output, int capacity)
+{
+    if (!clusters || capacity < 0 || (!output && capacity != 0)) return failed;
+    if (index < 0 || static_cast<std::size_t>(index) >= clusters->size()) return badIndex;
+
+    const auto& indices = (*clusters)[index].indices;
+    if (indices.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) return overflow;
+    const auto count = static_cast<int>(indices.size());
+    if (!output) return count;
+    if (capacity < count) return tooSmall;
+    std::copy(indices.begin(), indices.end(), output);
+    return count;
 }
